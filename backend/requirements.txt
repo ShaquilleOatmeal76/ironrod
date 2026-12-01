@@ -1,5 +1,5 @@
 fastapi>=0.115,<1
 uvicorn[standard]>=0.32,<1
 nh3>=0.2,<1
-beautifulsoup4>=4.12,<5
+beautifulsoup4>=4.15.0,<5
 cryptography>=43,<60
