@@ -7,7 +7,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # --- Stage 2: Python API that also serves the built web app -----------------
-FROM python:3.12-slim
+FROM python:3.15-slim
 WORKDIR /app
 
 COPY backend/requirements.txt .
