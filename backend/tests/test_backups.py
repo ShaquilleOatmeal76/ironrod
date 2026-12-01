@@ -152,7 +152,12 @@ def test_background_loop_makes_a_backup_and_survives_errors(client, monkeypatch)
 
     async def go():
         task = asyncio.create_task(backups.run_forever(lambda m, e: seen.append((m, e)), first_wait=0, every=0.05))
-        await asyncio.sleep(0.5)
+        # copying the whole scripture library takes a few seconds on a slow machine
+        for _ in range(300):
+            if seen:
+                break
+            await asyncio.sleep(0.1)
+        await asyncio.sleep(0.3)   # a few more checks: none of them should back up again
         task.cancel()
     asyncio.run(go())
     assert seen and seen[0][0]["check"] == "ok" and seen[0][0]["reason"] == "nightly"
