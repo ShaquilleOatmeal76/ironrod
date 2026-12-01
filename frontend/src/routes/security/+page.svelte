@@ -57,7 +57,7 @@
 
 <div class="page wide">
 	<h1>Security log</h1>
-	<p class="lede mono">sign-ins, failures and account changes · kept 180 days · also in /data/logs/security.jsonl</p>
+	<p class="lede mono">sign-ins, failures and account changes · kept 180 days · also in /data/logs/security.jsonl · <a href="/backups">backups →</a></p>
 
 	{#if summary}
 		<div class="stats">

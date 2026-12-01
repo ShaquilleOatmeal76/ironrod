@@ -1,5 +1,8 @@
 # Iron Rod
 
+[![Tests](https://github.com/ShaquilleOatmeal76/ironrod/actions/workflows/ci.yml/badge.svg)](https://github.com/ShaquilleOatmeal76/ironrod/actions/workflows/ci.yml)
+[![Security checks](https://github.com/ShaquilleOatmeal76/ironrod/actions/workflows/security.yml/badge.svg)](https://github.com/ShaquilleOatmeal76/ironrod/actions/workflows/security.yml)
+
 A self-hosted scripture study app for a family: read the standard works, mark
 them up, link verses to talks, keep study plans, share notes with each other
 and keep a private, encrypted journal. It runs on your own server, and your
@@ -46,8 +49,11 @@ accounts, sharing and the journal work: **[docs/ACCOUNTS.md](docs/ACCOUNTS.md)**
 > plans) becomes the new admin's. Existing notes are shared with your household
 > by default; change any of them to "Only me" from the note's edit button.
 
-**Back up `./data/`.** That folder is your whole library: everyone's notes,
-highlights, plans and (encrypted) journals.
+**Backups are automatic.** Every night Iron Rod copies the database into
+`./data/backups` and keeps two weeks of copies. Those sit on the same disk, so
+also pull them onto another machine: [docs/BACKUPS.md](docs/BACKUPS.md) has a
+script and the restore steps. Everyone can also download their own notes as
+Markdown from Account → Your data.
 
 To update later:
 
@@ -74,6 +80,19 @@ npm run dev
 
 Tests: `cd backend && pip install pytest httpx && pytest`
 
+### Automatic checks on GitHub
+
+Every push runs `.github/workflows/ci.yml`: the backend tests, a type check and
+build of the web app, and a start-up test of the hardened container (read-only,
+no privileges, both data-folder ownerships). A green ✓ next to a commit means
+all of that passed. Pull before you `docker compose up -d --build` on the
+server, and only deploy green commits.
+
+Once a week `security.yml` checks every library against the public lists of
+known security holes (pip-audit, npm audit), and Dependabot
+(`.github/dependabot.yml`) opens pull requests for updates. Merge those when
+their checks are green.
+
 ## How it's built
 
 ```
@@ -95,7 +114,8 @@ ironrod/
 │       ├── service-worker.js  offline cache for the app and what you've read
 │       ├── lib/             shared state, API client, components
 │       └── routes/          read, doc, library, split, plans, notes, search, graph
-├── docs/ACCESS.md           HTTPS over Tailscale, installing on phones, backups
+├── docs/ACCESS.md           HTTPS over Tailscale, installing on phones
+├── docs/BACKUPS.md          nightly backups, pulling copies off-server, restoring
 ├── Dockerfile               builds the web app, then bundles it with the API
 └── docker-compose.yml
 ```

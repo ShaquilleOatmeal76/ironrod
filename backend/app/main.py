@@ -16,7 +16,9 @@ from fastapi.staticfiles import StaticFiles
 from app import db
 from app.deps import current_session
 from app.refs import RefIndex
-from app.routers import accounts, docs, graph, journal, library, markup, plans, search, social, twofactor, security_log, highlights
+from app.routers import accounts, docs, graph, journal, library, markup, plans, search, social, twofactor, security_log, highlights, backups as backups_router, export
+from app import backups
+import asyncio
 from app import netinfo
 from app.headers import security_headers
 
@@ -40,7 +42,11 @@ async def lifespan(app: FastAPI):
     app.state.refs = RefIndex(conn)
     # unlocked journal keys, by session; memory only, gone on restart
     app.state.journal_keys = {}
+    # nightly backups (see app/backups.py); runs in the background
+    task = asyncio.create_task(backups.run_forever()) if backups.ENABLED else None
     yield
+    if task:
+        task.cancel()
     conn.close()
 
 
@@ -59,6 +65,8 @@ app.include_router(security_log.router, dependencies=[Depends(current_session)])
 app.include_router(highlights.router, dependencies=[Depends(current_session)])
 app.include_router(journal.router, dependencies=[Depends(current_session)])
 app.include_router(social.router, dependencies=[Depends(current_session)])
+app.include_router(export.router, dependencies=[Depends(current_session)])
+app.include_router(backups_router.router, dependencies=[Depends(current_session)])
 
 
 @app.middleware("http")

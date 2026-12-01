@@ -26,7 +26,7 @@ const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self
 const APP = `app-${version}`;
 const DATA = 'data-v1';
 const SHELL = '/index.html';
-const PRIVATE = [/^\/api\/auth\//, /^\/api\/me$/, /^\/api\/journal\//, /^\/api\/invites/, /^\/api\/join\//];
+const PRIVATE = [/^\/api\/auth\//, /^\/api\/me(\/|$)/, /^\/api\/admin\//, /^\/api\/journal\//, /^\/api\/invites/, /^\/api\/join\//];
 const STALE_OK = [/^\/api\/read\//, /^\/api\/volumes$/, /^\/api\/docs\/\d+$/, /^\/api\/library$/, /^\/api\/collections\/\d+$/];
 
 sw.addEventListener('install', (event) => {
@@ -57,13 +57,16 @@ sw.addEventListener('fetch', (event) => {
 	const url = new URL(req.url);
 	if (url.origin !== sw.location.origin) return;
 
+	// downloads (like "Download my notes") and other API links: straight to the network
+	if (url.pathname.startsWith('/api/') && req.mode === 'navigate') return;
+
 	// app pages -> network, falling back to the cached shell
 	if (req.mode === 'navigate') {
 		event.respondWith(
 			(async () => {
 				try {
 					const res = await fetch(req);
-					if (res.ok) (await caches.open(APP)).put(SHELL, res.clone());
+					if (res.ok && (res.headers.get('content-type') ?? '').includes('text/html')) (await caches.open(APP)).put(SHELL, res.clone());
 					return res;
 				} catch {
 					return (await caches.match(SHELL)) ?? Response.error();

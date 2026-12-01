@@ -17,7 +17,10 @@ const NAMES = {
 	invite_revoked: 'Invite revoked',
 	admin_update_user: 'Admin changed account',
 	admin_reset_password: 'Admin reset password',
-	admin_reset_2fa: 'Admin turned off two-step'
+	admin_reset_2fa: 'Admin turned off two-step',
+	backup: 'Backup made',
+	backup_download: 'Backup downloaded',
+	export: 'Notes downloaded'
 };
 
 export const eventName = (e) => NAMES[e] ?? e.replaceAll('_', ' ');
@@ -36,6 +39,9 @@ export function eventDetail(ev) {
 	if (d.active === true) bits.push('reactivated');
 	if (d.household_id && ev.event === 'admin_update_user') bits.push('moved household');
 	if (d.all_others) bits.push(`${d.count} other device${d.count === 1 ? '' : 's'}`);
+	if (d.name) bits.push(d.name);
+	if (d.error) bits.push(d.error);
+	if (ev.event === 'export') bits.push(`${d.notes} notes, ${d.highlights} highlights${d.journal ? ', journal' : ''}`);
 	if (d.during) bits.push(`for ${d.during.replaceAll('/', ' ')}`);
 	return bits.join(' · ');
 }

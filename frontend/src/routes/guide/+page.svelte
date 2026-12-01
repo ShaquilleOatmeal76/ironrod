@@ -239,8 +239,9 @@
 			</div>
 			<h3>Finding your way around</h3>
 			{#if phone}
-				<p>The bar at the bottom has the main places: <strong>Read</strong>, <strong>Talks</strong>, <strong>Plans</strong>, <strong>Notes</strong> and <strong>Search</strong>.
-					The <strong>☰</strong> button (top left) opens the full list of books plus Family feed and Journal. You can rearrange that list with <strong>⚙ customize sidebar</strong> at its bottom. Your <strong>initials</strong> (top right) open your account menu.</p>
+				<p>The bar at the bottom has the places you'll use every day: <strong>Read</strong>, <strong>Plans</strong>, <strong>Feed</strong> (what your family is writing) and <strong>Journal</strong>.
+					<strong>More</strong> opens everything else: Notes, Highlights, Talks &amp; lessons, Split view, Family, Account and this guide. The <strong>magnifying glass</strong> (top right) searches.
+					The <strong>☰</strong> button (top left) opens the full list of books. You can rearrange that list with <strong>⚙ customize sidebar</strong> at its bottom. Your <strong>initials</strong> (top right) open your account menu.</p>
 			{:else}
 				<p>The left side lists every book of scripture, with links to the feed, journal, plans, talks and notes above it.
 					It's grouped into <strong>Study</strong>, <strong>Mine</strong> and <strong>Family</strong>. Make it yours with
@@ -256,7 +257,7 @@
 			<ul class="steps">
 				{#if phone}
 					<li>Tap <strong>☰</strong>, pick a volume (like Book of Mormon), then a book, then a chapter number.</li>
-					<li>Or tap <strong>Search</strong> and type a reference like <code>alma 32</code>.</li>
+					<li>Or tap the <strong>magnifying glass</strong> (top right) and type a reference like <code>alma 32</code>.</li>
 				{:else}
 					<li>Click a volume on the left, then a book, then a chapter number.</li>
 					<li>Or press {@render keys(['/'])} and type a reference like <code>alma 32</code>, then Enter.</li>
@@ -487,6 +488,8 @@
 				<dd>Sign out when you're done (your initials → <strong>Sign out</strong>). That also clears the saved offline copy of your data from that computer.</dd>
 				<dt>How do I change my name?</dt>
 				<dd>Your initials → <a href="/account">Account</a>. That's also where you change your password or make a new recovery key.</dd>
+				<dt>Can I keep a copy of everything I've written?</dt>
+				<dd>Yes. <a href="/account#data">Account → Your data</a> → <strong>Download my notes</strong> gives you a zip of plain-text files (notes, highlights, and your journal if it's unlocked) that open in any notes app or word processor. The server also backs everything up every night.</dd>
 			</dl>
 		</section>
 
@@ -501,6 +504,7 @@
 					<li><strong>Move someone</strong> to another household, make them an admin, or deactivate them from the same <strong>manage</strong> menu.</li>
 					<li><strong>Lost phone (two-step):</strong> Family → <strong>manage</strong> → Turn off 2-step. People with two-step on show a <span class="mono">2-step</span> tag.</li>
 					<li><strong>Security log:</strong> your initials → <strong>Security log</strong> shows every sign-in, failed attempt, and account change, with where it came from (🌐 internet, 🔒 tailnet, 🏠 home). A few failures from family is normal typing. Lots from one unknown address is someone guessing.</li>
+					<li><strong>Backups:</strong> your initials → <strong>Backups</strong>. Iron Rod copies the whole database every night and keeps two weeks. <strong>Back up now</strong> before anything risky. Those copies live on the server's own disk, so pull them to another machine too (<span class="mono">docs/BACKUPS.md</span> has the script and the restore steps).</li>
 					<li><strong>Import talks:</strong> <a href="/library">Talks &amp; lessons</a> → Import, at the bottom. Only admins can import; everyone can read what's there.</li>
 					<li><strong>Sending invites to people outside the house:</strong> they need a way to reach the server (Tailscale for now). Make the link from the same address they'll use.</li>
 				</ul>

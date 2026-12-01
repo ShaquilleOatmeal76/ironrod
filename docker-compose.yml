@@ -6,13 +6,16 @@ services:
     ports:
       - "8642:8000"   # open http://<server>:8642 (or your Tailscale name)
     volumes:
-      - ./data:/data  # the database: notes, highlights, everything. Back this up!
+      - ./data:/data  # the database, logs and nightly backups (data/backups)
     environment:
       # Which proxy sits in front, so Iron Rod knows each visitor's real address
       # (for the wrong-password limits) and who is coming from the internet.
       # Set it in a .env file next to this one, e.g.  IRONROD_TRUST_PROXY=tailscale
       # Leave it empty if nothing is in front. See docs/FUNNEL.md.
       IRONROD_TRUST_PROXY: ${IRONROD_TRUST_PROXY:-}
+      # Nightly backups into ./data/backups (see docs/BACKUPS.md).
+      IRONROD_BACKUP_KEEP: ${IRONROD_BACKUP_KEEP:-14}     # days to keep
+      IRONROD_BACKUP_HOURS: ${IRONROD_BACKUP_HOURS:-24}   # hours between copies
 
     # --- Hardening: if someone ever found a bug in Iron Rod, limit what they could do ---
     # The app's files can't be changed; only /data (your database + logs) and a

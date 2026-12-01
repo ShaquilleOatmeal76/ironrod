@@ -136,6 +136,7 @@
 				<div class="secret">{recovery}</div>
 
 <style>
+	.dl { display: inline-flex; align-items: center; text-decoration: none; }
 	.nudge { background: #2a1d0b; border: 1px solid #5a3a1a; color: #f3d6a8; border-radius: 8px; padding: 10px 14px; font-size: 14px; margin: -8px 0 18px; }
 </style>
 				<p class="ok">Write this down or save it in a password manager now. It won't be shown again.</p>
@@ -150,8 +151,23 @@
 	{/if}
 
 	<DevicesPanel />
+
+	<section class="panel" id="data">
+		<h2>Your data</h2>
+		<p class="help">
+			Download everything you've written: notes, highlights, and your journal if it's unlocked right now.
+			You get a zip of plain-text Markdown files that open anywhere (Notes, Word, Google Docs, Obsidian), plus a data file for moving to another app someday.
+		</p>
+		<div class="row">
+			<a class="btn dl" href="/api/me/export" download>Download my notes</a>
+			{#if session.me?.journal.set_up && !session.me?.journal.unlocked}
+				<a class="btn ghost dl" href="/journal">Unlock journal first</a>
+			{/if}
+		</div>
+	</section>
 </div>
 
 <style>
+	.dl { display: inline-flex; align-items: center; text-decoration: none; }
 	.nudge { background: #2a1d0b; border: 1px solid #5a3a1a; color: #f3d6a8; border-radius: 8px; padding: 10px 14px; font-size: 14px; margin: -8px 0 18px; }
 </style>

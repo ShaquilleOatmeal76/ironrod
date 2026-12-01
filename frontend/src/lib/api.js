@@ -61,6 +61,32 @@ export const api = {
 	adminResetTwoFactor: (id) => request(fetch, `/admin/users/${id}/reset-2fa`, { method: 'POST', body: {} }),
 	securityLog: (params = {}) => get(fetch, `/admin/security-log?${qs(params)}`),
 	mySecurityLog: () => get(fetch, '/me/security-log'),
+	backups: () => get(fetch, '/admin/backups'),
+	backupNow: () => request(fetch, '/admin/backups', { method: 'POST', body: {} }),
+	/** Downloads need the password again, so it's a POST; we save the reply as a file. */
+	async downloadBackup(name, password) {
+		const res = await fetch(`/api/admin/backups/${encodeURIComponent(name)}/download`, {
+			method: 'POST',
+			headers: { 'x-ironrod': '1', 'content-type': 'application/json' },
+			body: JSON.stringify({ password }),
+			credentials: 'same-origin'
+		});
+		if (!res.ok) {
+			let detail = res.statusText;
+			try {
+				detail = (await res.json()).detail ?? detail;
+			} catch {
+				/* not JSON */
+			}
+			throw new Error(detail);
+		}
+		const url = URL.createObjectURL(await res.blob());
+		const a = Object.assign(document.createElement('a'), { href: url, download: name });
+		document.body.append(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(url), 30_000);
+	},
 	highlightLabels: () => get(fetch, '/highlight-labels'),
 	myHighlights: (params = {}) => get(fetch, `/highlights?${qs(params)}`),
 	addLabel: (name, color) => request(fetch, '/highlight-labels', { method: 'POST', body: { name, color } }),

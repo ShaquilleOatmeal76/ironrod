@@ -60,11 +60,7 @@ Turn on two-step sign-in for your admin account before you open it up.
 
 ## Backups
 
-Everything everyone writes lives in `./data/ironrod.db` next to `docker-compose.yml`.
-A simple nightly copy (SQLite-safe, works while the app runs):
-
-```bash
-sqlite3 /srv/docker/ironrod/data/ironrod.db ".backup '/srv/backups/ironrod-$(date +%F).db'"
-```
-
-Put that in `crontab -e` as `0 3 * * * …` and keep a few weeks of copies.
+Iron Rod now backs itself up every night into `./data/backups` (kept 14 days,
+each copy checked). If you set up the cron job from an earlier version of this
+page, you can remove it. To keep a copy off the server and to restore, see
+[BACKUPS.md](BACKUPS.md).
