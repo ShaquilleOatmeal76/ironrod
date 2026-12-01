@@ -53,6 +53,7 @@
 		library: { href: '/library', label: 'Talks & lessons', keys: 'g t' },
 		split: { href: '/split', label: 'Split view', keys: 'g v' },
 		notes: { href: '/notes', label: 'All notes', keys: 'g n' },
+		highlights: { href: '/highlights', label: 'Highlights', keys: 'g m' },
 		journal: { href: '/journal', label: 'Journal', keys: 'g j' },
 		graph: { href: '/graph', label: 'Graph', keys: 'g g' },
 		feed: { href: '/feed', label: 'Family feed', keys: 'g f' },
@@ -60,13 +61,18 @@
 		guide: { href: '/guide', label: 'Guide & help', keys: 'g h' },
 		security: { href: '/security', label: 'Security log', admin: true }
 	};
-	const DEFAULT_ORDER = ['h:study', 'plans', 'scriptures', 'library', 'split', 'h:mine', 'notes', 'journal', 'graph', 'h:family', 'feed', 'search', 'guide', 'security'];
+	const DEFAULT_ORDER = ['h:study', 'plans', 'scriptures', 'library', 'split', 'h:mine', 'notes', 'highlights', 'journal', 'graph', 'h:family', 'feed', 'search', 'guide', 'security'];
 	const DEFAULT_HIDDEN = ['search', 'guide', 'security'];
 
 	const saved = $derived(session.me?.prefs?.sidebar ?? null);
 	const order = $derived.by(() => {
 		const base = (saved?.order ?? []).filter((id) => ITEMS[id]);
-		for (const id of DEFAULT_ORDER) if (!base.includes(id)) base.push(id); // new items show up at the end
+		// items added in a later version go right after their neighbor from the default layout
+		DEFAULT_ORDER.forEach((id, i) => {
+			if (base.includes(id)) return;
+			const before = DEFAULT_ORDER.slice(0, i).reverse().find((x) => base.includes(x));
+			base.splice(before ? base.indexOf(before) + 1 : base.length, 0, id);
+		});
 		return base.filter((id) => !ITEMS[id].admin || isAdmin());
 	});
 	const hidden = $derived(new Set(saved ? saved.hidden : DEFAULT_HIDDEN));

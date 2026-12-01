@@ -160,3 +160,32 @@ def test_links_both_directions(client):
     assert client.delete(f"/api/links/{link['id']}").status_code == 204
     assert client.post("/api/links", json={"from_start_verse_id": v, "from_end_verse_id": v,
                                            "to": "not a ref"}).status_code == 422
+
+
+def test_highlights_page(client):
+    labs = {lab["name"]: lab["id"] for lab in client.get("/api/highlight-labels").json()["labels"]}
+    put = lambda ref, lab: client.put("/api/highlights", json={  # noqa: E731
+        "start_verse_id": vid(client, ref), "end_verse_id": vid(client, ref), "label_id": labs[lab]})
+    put("Moroni 10:32", "Christ")
+    put("1 Nephi 3:7", "Promise")
+    put("Moroni 10:4", "Promise")
+    put("Genesis 1:1", "Doctrine")
+
+    r = client.get("/api/highlights", params={"label_id": labs["Promise"]}).json()
+    refs_ = [i["ref"]["label"] for i in r["items"]]
+    assert "1 Nephi 3:7" in refs_ and "Moroni 10:4" in refs_ and "Moroni 10:32" not in refs_
+    assert refs_.index("1 Nephi 3:7") < refs_.index("Moroni 10:4")          # scripture order
+    vols = {v["slug"]: v["count"] for v in r["facets"]["volumes"]}
+    assert vols.get("bofm", 0) >= 2 and "ot" not in vols or vols.get("ot", 0) == 0
+
+    bom = client.get("/api/highlights", params={"volume": "bofm", "book": "moro"}).json()
+    assert {i["ref"]["label"] for i in bom["items"]} >= {"Moroni 10:4", "Moroni 10:32"}
+    assert all(i["book_title"] == "Moroni" for i in bom["items"])
+
+    words = client.get("/api/highlights", params={"q": "beginning"}).json()
+    assert [i["ref"]["label"] for i in words["items"]] == ["Genesis 1:1"]
+
+    recent = client.get("/api/highlights", params={"sort": "recent", "limit": 1}).json()
+    assert recent["items"][0]["ref"]["label"] == "Genesis 1:1" and recent["next"] == 1
+    talks = client.get("/api/highlights", params={"source": "talks"}).json()
+    assert all(i["kind"] == "para" for i in talks["items"])

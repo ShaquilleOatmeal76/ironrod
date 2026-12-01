@@ -239,7 +239,7 @@ def me(request: Request, s=Depends(current_session), conn=Depends(get_conn)):
 
 
 # --- personal settings (follow you to every device) ---------------------------------------
-SIDEBAR_ITEMS = {"h:study", "h:mine", "h:family", "plans", "scriptures", "library", "split", "notes", "journal",
+SIDEBAR_ITEMS = {"h:study", "h:mine", "h:family", "plans", "scriptures", "library", "split", "notes", "highlights", "journal",
                  "graph", "feed", "search", "guide", "security"}
 
 

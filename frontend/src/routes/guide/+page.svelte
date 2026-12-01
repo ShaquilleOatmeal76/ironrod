@@ -93,6 +93,7 @@
 				['g then f', 'family feed'],
 				['g then j', 'journal'],
 				['g then n', 'all notes'],
+				['g then m', 'my highlights'],
 				['g then p', 'plans & today’s reading'],
 				['g then t', 'talks & lessons'],
 				['g then v', 'split view'],
@@ -279,6 +280,8 @@
 			</div>
 			<p><strong>Make them yours:</strong> <a href="/account#labels">Account → Highlight labels</a> (or the <strong>✎</strong> at the end of the highlight buttons). Rename any label, pick from 12 colors, drag them into your order (the first nine get number keys), add your own up to nine, or delete one. When you delete a label that's in use, it asks whether to move those highlights to another label or remove them.</p>
 			<p>Choose the same label again to remove it. Your highlights and labels are <strong>only yours</strong>. Nobody else sees them.</p>
+			<h3>Your highlights, all in one place</h3>
+			<p>The <a href="/highlights">Highlights</a> page{#if !phone} (<kbd>g</kbd> then <kbd>m</kbd>){/if} lists every verse you've marked, in scripture order or newest first. Tap a label to see only those, like every <em>Promise</em> or every <em>Question</em> you've written down to ask about. Narrow it to one book, search the words, change a label, or <strong>copy list</strong> to paste into a lesson or a text.</p>
 			<h3>Several verses at once</h3>
 			{#if phone}
 				<p>Tap the first verse, tap <strong>Select more</strong>, then tap the last verse. Highlight, note, link or copy then applies to all of them.</p>

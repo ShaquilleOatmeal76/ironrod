@@ -4,10 +4,10 @@ Each person has up to 9 labels (name + color), in their own order; the first
 nine get number keys 1-9. A highlight points at one of your labels.
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.deps import get_conn, get_user_id
+from app.deps import get_conn, get_refs, get_user_id
 
 router = APIRouter(prefix="/api", tags=["highlights"])
 
@@ -153,3 +153,81 @@ def delete_label(label_id: int, move_to: int | None = None, conn=Depends(get_con
                                            (user_id,))]
         conn.executemany("UPDATE highlight_labels SET position = ? WHERE id = ?", [(i, lid) for i, lid in enumerate(rest)])
     return list_labels(conn, user_id)
+
+
+# --- the Highlights page ------------------------------------------------------------------
+@router.get("/highlights")
+def list_highlights(label_id: int | None = None, volume: str | None = None, book: str | None = None,
+                    source: str = Query("all", pattern="^(all|scripture|talks)$"),
+                    sort: str = Query("canon", pattern="^(canon|recent)$"),
+                    q: str | None = Query(None, max_length=100), limit: int = Query(100, ge=1, le=500),
+                    offset: int = Query(0, ge=0), conn=Depends(get_conn), refs=Depends(get_refs),
+                    user_id=Depends(get_user_id)):
+    """Everything you've highlighted, filtered by label / volume / book / words, in
+    scripture order (talks after) or newest first. Includes counts for the filters."""
+    from app.routers.docs import para_ref   # avoid a circular import at load time
+
+    like = f"%{q.strip()}%" if q and q.strip() else None
+    v_where, v_args = ["h.owner_id = ?"], [user_id]
+    if label_id is not None:
+        v_where.append("h.label_id = ?")
+        v_args.append(label_id)
+    if like:
+        v_where.append("EXISTS (SELECT 1 FROM verses x WHERE x.id BETWEEN h.start_verse_id AND h.end_verse_id AND x.text LIKE ?)")
+        v_args.append(like)
+    base = ("FROM highlights h JOIN verses vs ON vs.id = h.start_verse_id JOIN chapters c ON c.id = vs.chapter_id"
+            " JOIN books b ON b.id = c.book_id JOIN volumes v ON v.id = b.volume_id")
+
+    # facets: volumes and books, under the label/word filter (not the volume/book filter itself)
+    facet_where = " AND ".join(v_where)
+    volumes = [{"slug": r[0], "title": r[1], "count": r[2]} for r in conn.execute(
+        f"SELECT v.slug, v.title, COUNT(*) {base} WHERE {facet_where} GROUP BY v.id ORDER BY v.position", v_args)]
+    books = [{"volume": r[0], "slug": r[1], "title": r[2], "count": r[3]} for r in conn.execute(
+        f"SELECT v.slug, b.slug, b.title, COUNT(*) {base} WHERE {facet_where}"
+        + (" AND v.slug = ?" if volume else "") + " GROUP BY b.id ORDER BY b.position",
+        [*v_args, *([volume] if volume else [])])]
+
+    if volume:
+        v_where.append("v.slug = ?")
+        v_args.append(volume)
+    if book:
+        v_where.append("b.slug = ?")
+        v_args.append(book)
+    rows = []
+    if source in ("all", "scripture"):
+        for r in conn.execute(f"SELECT h.*, b.title AS book_title, v.title AS volume_title {base}"
+                              f" WHERE {' AND '.join(v_where)}", v_args):
+            rows.append(("verse", r))
+
+    p_where, p_args = ["p.owner_id = ?"], [user_id]
+    if label_id is not None:
+        p_where.append("p.label_id = ?")
+        p_args.append(label_id)
+    if like:
+        p_where.append("dp.text LIKE ?")
+        p_args.append(like)
+    talks_count = conn.execute(f"SELECT COUNT(*) FROM para_highlights p JOIN doc_paras dp ON dp.id = p.para_id"
+                               f" WHERE {' AND '.join(p_where)}", p_args).fetchone()[0]
+    if source in ("all", "talks") and not volume and not book:
+        for r in conn.execute(f"SELECT p.*, dp.doc_id, dp.position FROM para_highlights p JOIN doc_paras dp ON dp.id = p.para_id"
+                              f" WHERE {' AND '.join(p_where)}", p_args):
+            rows.append(("para", r))
+
+    if sort == "recent":
+        # newest first; ties (same second) broken by creation order
+        rows.sort(key=lambda kr: (kr[1]["created_at"], kr[1]["id"] if kr[0] == "verse" else kr[1]["para_id"]), reverse=True)
+    else:   # scripture in canon order (verse ids follow the canon), then talks by talk and paragraph
+        rows.sort(key=lambda kr: (0, kr[1]["start_verse_id"], 0) if kr[0] == "verse" else (1, kr[1]["doc_id"], kr[1]["position"]))
+
+    page = rows[offset:offset + limit]
+    items = []
+    for kind, r in page:
+        if kind == "verse":
+            items.append({"kind": "verse", "key": f"v{r['id']}", "label_id": r["label_id"], "created_at": r["created_at"],
+                          "ref": refs.describe(r["start_verse_id"], r["end_verse_id"]),
+                          "book_title": r["book_title"], "volume_title": r["volume_title"]})
+        else:
+            items.append({"kind": "para", "key": f"p{r['para_id']}", "label_id": r["label_id"],
+                          "created_at": r["created_at"], "para": para_ref(conn, r["para_id"])})
+    return {"items": items, "total": len(rows), "next": offset + limit if offset + limit < len(rows) else None,
+            "facets": {"volumes": volumes, "books": books, "talks": talks_count}}

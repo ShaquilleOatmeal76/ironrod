@@ -62,6 +62,7 @@ export const api = {
 	securityLog: (params = {}) => get(fetch, `/admin/security-log?${qs(params)}`),
 	mySecurityLog: () => get(fetch, '/me/security-log'),
 	highlightLabels: () => get(fetch, '/highlight-labels'),
+	myHighlights: (params = {}) => get(fetch, `/highlights?${qs(params)}`),
 	addLabel: (name, color) => request(fetch, '/highlight-labels', { method: 'POST', body: { name, color } }),
 	editLabel: (id, body) => request(fetch, `/highlight-labels/${id}`, { method: 'PATCH', body }),
 	orderLabels: (ids) => request(fetch, '/highlight-labels/order', { method: 'PUT', body: { ids } }),

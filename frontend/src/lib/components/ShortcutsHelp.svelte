@@ -10,6 +10,7 @@
 				['g  f', 'family feed'],
 				['g  j', 'journal'],
 				['g  n', 'all notes'],
+				['g  m', 'my highlights'],
 				['g  p', 'plans & today\u2019s reading'],
 				['g  t', 'talks & lessons'],
 				['g  v', 'split view'],

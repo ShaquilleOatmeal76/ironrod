@@ -38,6 +38,7 @@
 		registerCommands([
 			{ id: 'go-feed', title: 'Family feed', group: 'go', keys: 'g f', run: () => goto('/feed') },
 			{ id: 'go-journal', title: 'My journal (private)', group: 'go', keys: 'g j', run: () => goto('/journal') },
+			{ id: 'go-highlights', title: 'My highlights', hint: 'marked verses labels promises questions', group: 'go', keys: 'g m', run: () => goto('/highlights') },
 			{ id: 'go-family', title: 'Family, groups & invites', hint: 'people household share', group: 'go', run: () => goto('/family') },
 			{ id: 'go-account', title: 'My account', hint: 'password name', group: 'go', run: () => goto('/account') },
 			{ id: 'sign-out', title: 'Sign out', group: 'help', run: signOut },
@@ -98,6 +99,7 @@
 			else if (e.key === 'r') backToReading();
 			else if (e.key === 'f') goto('/feed');
 			else if (e.key === 'j') goto('/journal');
+			else if (e.key === 'm') goto('/highlights');
 			else if (e.key === 'h') goto('/guide');
 		}
 	}

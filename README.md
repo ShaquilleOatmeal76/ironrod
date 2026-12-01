@@ -135,6 +135,8 @@ A few ideas worth knowing:
   names and colors their own, up to 9, keys 1–9), rich notes (`@verse`
   references, `#tags`) and two-way links. Select several verses (shift-click /
   shift+j·k, or Select more on phones) to highlight, note or copy them together.
+- **Highlights page:** every verse you've marked, by label, book or words, in
+  scripture order or newest first; relabel, remove, or copy the list.
 - **Reading settings** (text size, line spacing, column width) and a
   **customizable sidebar** (drag to reorder, hide items), saved per person.
 - **Talks & lessons:** import General Conference (any session since 1971),
@@ -189,6 +191,7 @@ speech pages; if either site changes its markup, the parsers in
 | GET | `/api/verses/{id}` | one verse: highlight, notes, links |
 | PUT | `/api/highlights` | highlight a verse range with one of your labels (or clear it) |
 | GET/POST · PATCH/DELETE · PUT | `/api/highlight-labels` · `/api/highlight-labels/{id}` · `/api/highlight-labels/order` | your highlight labels |
+| GET | `/api/highlights?label_id=&volume=&book=&source=&sort=&q=` | your highlights, with filter counts |
 | PATCH | `/api/me/prefs` | reading settings, sidebar layout |
 | GET/POST | `/api/notes` | search/filter notes · create a note |
 | PATCH/DELETE | `/api/notes/{id}` | edit · delete |
@@ -244,6 +247,7 @@ Press `?` in the app for the full list.
 | `g` then `p` / `t` / `v` / `g` | plans · talks & lessons · split view · graph |
 | `g` then `f` / `j` | family feed · journal |
 | `g` then `n` | all notes |
+| `g` then `m` | my highlights |
 | `g` then `s` | search page |
 | `g` then `r` | back to reading |
 | `⌘/Ctrl + Enter` | save a note |

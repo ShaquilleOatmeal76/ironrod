@@ -118,9 +118,9 @@
 		<div class="title-row">
 			<h2 class="mono">{details?.ref.label ?? '…'}</h2>
 			{#if details?.highlight && labelById(details.highlight)}
-				<span class="hl mono" style="--c:{paint(labelById(details.highlight).color)}">
+				<a class="hl mono" href="/highlights?label={details.highlight}" title="See all highlights with this label" style="--c:{paint(labelById(details.highlight).color)}">
 					<span class="sw" aria-hidden="true"></span>{labelById(details.highlight).name.toLowerCase()}
-				</span>
+				</a>
 			{/if}
 			<span class="grow"></span>
 			{#if onclose}
@@ -231,7 +231,7 @@
 		border: 1px solid var(--border-strong);
 		border-radius: 4px;
 		padding: 2px 8px;
-	}
+	 text-decoration: none; }
 	.sw { width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
 	.grow { flex: 1; }
 	.close {

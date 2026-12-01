@@ -82,7 +82,7 @@
 				<input class="inp name" value={l.name} maxlength="24" aria-label="Label name"
 					onblur={(e) => rename(l, e.currentTarget.value)}
 					onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-				<span class="count mono">{l.count ? `${l.count} highlight${l.count === 1 ? '' : 's'}` : 'unused'}</span>
+				{#if l.count}<a class="count mono" href="/highlights?label={l.id}">{l.count} highlight{l.count === 1 ? '' : 's'} →</a>{:else}<span class="count mono">unused</span>{/if}
 				<span class="moves">
 					<button class="mini" aria-label="Move {l.name} up" disabled={i === 0} onclick={() => nudge(i, -1)}>↑</button>
 					<button class="mini" aria-label="Move {l.name} down" disabled={i === order.length - 1} onclick={() => nudge(i, 1)}>↓</button>
