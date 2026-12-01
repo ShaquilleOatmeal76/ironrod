@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from app.deps import get_conn, get_refs, get_user_id
 from app.routers.docs import para_ref
 from app.routers.markup import REACTIONS, note_dict
-from app.visibility import can_see_note, note_visible, person, same_household
+from app.visibility import can_see_note, is_shared, note_visible, person, same_household
 
 router = APIRouter(prefix="/api", tags=["social"])
 
@@ -43,7 +43,7 @@ def _item(conn, refs, a, me, vis, vargs):
             "mine": a["actor_id"] == me}
     if a["verb"] == "note":
         n = conn.execute(f"SELECT * FROM notes n WHERE n.id = ? AND {vis}", (a["object_id"], *vargs)).fetchone()
-        if not n or (n["visibility"] == "private"):
+        if not n or not is_shared(conn, n):
             return None
         return {**base, "note": note_dict(conn, refs, n, me=me)}
     if a["verb"] == "comment":
@@ -51,7 +51,7 @@ def _item(conn, refs, a, me, vis, vargs):
         if not c or not can_see_note(conn, c["note_id"], me):
             return None
         n = conn.execute("SELECT * FROM notes WHERE id = ?", (c["note_id"],)).fetchone()
-        if n["visibility"] == "private" and n["owner_id"] != me:
+        if not is_shared(conn, n) and n["owner_id"] != me:
             return None
         return {**base, "comment": {"id": c["id"], "body": c["body"]},
                 "note": {"id": n["id"], "text": n["body_text"][:160], "author": person(conn, n["owner_id"]),

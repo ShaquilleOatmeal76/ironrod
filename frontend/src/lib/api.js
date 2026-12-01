@@ -80,7 +80,8 @@ export const api = {
 	deleteGroup: (id) => request(fetch, `/groups/${id}`, { method: 'DELETE' }),
 
 	// sharing & feed
-	setNoteSharing: (id, visibility, group_ids) => request(fetch, `/notes/${id}`, { method: 'PATCH', body: { visibility, group_ids } }),
+	setNoteSharing: (id, share) => request(fetch, `/notes/${id}`, { method: 'PATCH', body: { share } }),
+	setDefaultShare: (default_share) => request(fetch, '/me', { method: 'PATCH', body: { default_share } }),
 	feed: (before = null) => get(fetch, `/feed?${qs({ before })}`),
 	comments: (noteId) => get(fetch, `/notes/${noteId}/comments`),
 	addComment: (noteId, body) => request(fetch, `/notes/${noteId}/comments`, { method: 'POST', body: { body } }),

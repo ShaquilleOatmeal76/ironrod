@@ -3,13 +3,15 @@
 	import { Editor } from '@tiptap/core';
 	import { noteExtensions } from '#lib/editor/extensions.js';
 	import { session } from '#lib/session.svelte.js';
+	import SharePicker from './SharePicker.svelte';
 
 	/**
 	 * @type {{
 	 *   html?: string, placeholder?: string, saveLabel?: string, footer?: string,
 	 *   autofocus?: boolean, focusSignal?: number, sharing?: boolean,
-	 *   visibility?: string, groupIds?: number[], ariaLabel?: string, keepContent?: boolean,
-	 *   onsave: (html: string, share: { visibility: string, group_ids: number[] }) => Promise<void> | void,
+	 *   share?: { everyone: boolean, household: boolean, group_ids: number[] } | null,
+	 *   ariaLabel?: string, keepContent?: boolean,
+	 *   onsave: (html: string, share: { share: { everyone: boolean, household: boolean, group_ids: number[] } }) => Promise<void> | void,
 	 *   oncancel?: () => void
 	 * }}
 	 */
@@ -21,8 +23,7 @@
 		autofocus = false,
 		focusSignal = 0,
 		sharing = false,
-		visibility: startVisibility = 'household',
-		groupIds: startGroups = [],
+		share: startShare = null,
 		ariaLabel = 'Note',
 		keepContent = false,
 		onsave,
@@ -38,14 +39,10 @@
 	// bumped on every editor transaction so toolbar "active" states refresh
 	let tick = $state(0);
 
-	// Who can see this note. Groups are the ones you belong to.
-	let visibility = $state(untrack(() => startVisibility));
-	let groupIds = $state(untrack(() => [...startGroups]));
-	const myGroups = $derived(session.me?.groups ?? []);
-	const shareOk = $derived(visibility !== 'selected' || groupIds.length > 0);
-	function toggleGroup(id) {
-		groupIds = groupIds.includes(id) ? groupIds.filter((g) => g !== id) : [...groupIds, id];
-	}
+	// Who can see this note: the note's current sharing when editing, otherwise
+	// your default (Account → Default sharing).
+	const fallback = { everyone: false, household: true, group_ids: [] };
+	let share = $state(untrack(() => ({ ...(startShare ?? session.me?.default_share ?? fallback) })));
 
 	onMount(() => {
 		editor = new Editor({
@@ -88,14 +85,10 @@
 
 	async function save() {
 		if (!editor || editor.isEmpty || saving) return;
-		if (sharing && !shareOk) {
-			error = 'Pick at least one group, or choose another option';
-			return;
-		}
 		saving = true;
 		error = '';
 		try {
-			await onsave(editor.getHTML(), { visibility, group_ids: visibility === 'selected' ? groupIds : [] });
+			await onsave(editor.getHTML(), { share: $state.snapshot(share) });
 			if (!html && !keepContent) editor.commands.clearContent(true);
 		} catch (e) {
 			error = e.message || 'Could not save';
@@ -137,28 +130,7 @@
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 	{#if sharing}
-		<div class="share" role="radiogroup" aria-label="Who can see this note">
-			<span class="mono lbl">visible to</span>
-			{#each [['private', 'Only me'], ['household', session.me?.household ?? 'Household'], ['selected', 'Groups']] as [v, label]}
-				<button
-					type="button"
-					class="opt mono"
-					class:on={visibility === v}
-					role="radio"
-					aria-checked={visibility === v}
-					disabled={v === 'selected' && !myGroups.length}
-					title={v === 'selected' && !myGroups.length ? 'Make a group on the Family page first' : ''}
-					onclick={() => (visibility = v)}
-				>{v === 'private' ? '🔒 ' : ''}{label}</button>
-			{/each}
-			{#if visibility === 'selected'}
-				<span class="groups">
-					{#each myGroups as g (g.id)}
-						<button type="button" class="chip mono" class:on={groupIds.includes(g.id)} aria-pressed={groupIds.includes(g.id)} onclick={() => toggleGroup(g.id)}>{g.name}</button>
-					{/each}
-				</span>
-			{/if}
-		</div>
+		<div class="share-wrap"><SharePicker bind:value={share} /></div>
 	{/if}
 
 	<div class="actions">
@@ -226,29 +198,7 @@
 		gap: 8px;
 		padding: 0 8px 8px 14px;
 	}
-	.share {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px;
-		padding: 0 8px 8px 14px;
-	}
-	.lbl { font-size: 11px; color: var(--text-faint); margin-right: 4px; }
-	.opt, .chip {
-		height: 26px;
-		padding: 0 9px;
-		border: 1px solid var(--border-strong);
-		border-radius: 13px;
-		background: transparent;
-		color: var(--text-muted);
-		font-size: 11px;
-		cursor: pointer;
-	}
-	.opt:hover:not(:disabled), .chip:hover { color: var(--text); border-color: var(--text-faint); }
-	.opt.on { background: var(--accent-dim); border-color: var(--accent-line); color: var(--accent); }
-	.opt:disabled { opacity: 0.4; cursor: default; }
-	.groups { display: flex; flex-wrap: wrap; gap: 4px; margin-left: 6px; padding-left: 8px; border-left: 1px solid var(--border-strong); }
-	.chip.on { background: #1d2140; border-color: #3b4580; color: var(--hl-doctrine); }
+	.share-wrap { padding: 0 8px 8px 14px; }
 	.foot { flex: 1; font-size: 11px; color: var(--text-faint); }
 	.save, .ghost {
 		height: 34px;

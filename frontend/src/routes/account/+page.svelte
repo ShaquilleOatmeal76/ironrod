@@ -5,6 +5,7 @@
 	import { reader } from '#lib/reader.svelte.js';
 	import TwoFactorPanel from '#lib/components/TwoFactorPanel.svelte';
 	import DevicesPanel from '#lib/components/DevicesPanel.svelte';
+	import SharePicker from '#lib/components/SharePicker.svelte';
 
 	$effect(() => {
 		reader.current = null;
@@ -12,6 +13,22 @@
 	});
 
 	let name = $state(session.me?.name ?? '');
+
+	// starting choice for who sees new notes
+	let defShare = $state({ ...(session.me?.default_share ?? { everyone: false, household: true, group_ids: [] }) });
+	let defMsg = $state('');
+	let defErr = $state('');
+	async function saveDefault() {
+		defErr = '';
+		try {
+			await api.setDefaultShare($state.snapshot(defShare));
+			await refreshMe();
+			defMsg = 'Saved. New notes start with this.';
+			setTimeout(() => (defMsg = ''), 2500);
+		} catch (e) {
+			defErr = e.message;
+		}
+	}
 	let nameMsg = $state('');
 
 	let current = $state('');
@@ -74,6 +91,15 @@
 			<button class="btn" type="submit" disabled={!name.trim() || name.trim() === session.me?.name}>Save</button>
 		</form>
 		{#if nameMsg}<p class="ok">{nameMsg}</p>{/if}
+	</section>
+
+	<section class="panel">
+		<h2>Default sharing</h2>
+		<p class="help">Who sees your new notes unless you change it on the note. Pick any mix: your household, groups, or everyone on Iron Rod.</p>
+		<SharePicker bind:value={defShare} label="new notes go to" />
+		<div class="row" style="margin-top:12px"><button class="btn" onclick={saveDefault}>Save default</button></div>
+		{#if defMsg}<p class="ok">{defMsg}</p>{/if}
+		{#if defErr}<p class="err" role="alert">{defErr}</p>{/if}
 	</section>
 
 	<section class="panel">

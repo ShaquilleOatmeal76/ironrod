@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from app import audit, netinfo, security, throttle
 from app.deps import SESSION_COOKIE, current_session, get_conn, get_user_id, require_admin
-from app.visibility import person
+from app.visibility import default_share, my_group_ids, person
 
 router = APIRouter(prefix="/api", tags=["accounts"])
 
@@ -67,6 +67,7 @@ def _me(conn, user_id: int, request: Request, th: str | None = None) -> dict:
         (user_id,))]
     return {**person(conn, user_id), "role": u["role"], "household_id": u["household_id"],
             "household": u["household"], "groups": groups, "guide_seen": bool(u["guide_seen"]),
+            "default_share": default_share(conn, user_id),
             "two_factor": {"enabled": bool(u["totp_enabled"]),
                            "recovery_left": len(json.loads(u["totp_recovery"] or "[]")) if u["totp_enabled"] else 0},
             "journal": {"set_up": bool(u["journal_key_pw"]),
@@ -236,14 +237,30 @@ def me(request: Request, s=Depends(current_session), conn=Depends(get_conn)):
     return _me(conn, s["user_id"], request, s["token_hash"])
 
 
+class DefaultShareIn(BaseModel):
+    everyone: bool = False
+    household: bool = False
+    group_ids: list[int] = Field(default_factory=list, max_length=50)
+
+
 class ProfileIn(BaseModel):
-    display_name: str = Field(min_length=1, max_length=60)
+    display_name: str | None = Field(None, min_length=1, max_length=60)
+    default_share: DefaultShareIn | None = None    # starting choice for new notes
 
 
 @router.patch("/me")
 def update_profile(body: ProfileIn, request: Request, s=Depends(current_session), conn=Depends(get_conn)):
     with conn:
-        conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (body.display_name.strip(), s["user_id"]))
+        if body.display_name is not None:
+            conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (body.display_name.strip(), s["user_id"]))
+        if body.default_share is not None:
+            d = body.default_share
+            ids = sorted(set(d.group_ids))
+            if ids and not set(ids) <= my_group_ids(conn, s["user_id"]):
+                raise HTTPException(422, "You can only share with groups you're in")
+            value = {"everyone": True, "household": False, "group_ids": []} if d.everyone else \
+                {"everyone": False, "household": d.household, "group_ids": ids}
+            conn.execute("UPDATE users SET default_share = ? WHERE id = ?", (json.dumps(value), s["user_id"]))
     return _me(conn, s["user_id"], request, s["token_hash"])
 
 
@@ -511,7 +528,10 @@ def delete_group(gid: int, conn=Depends(get_conn), s=Depends(current_session)):
         raise HTTPException(403, "Only the person who made this group can delete it")
     with conn:
         # notes shared only with this group fall back to private, never to wider sharing
-        conn.execute("UPDATE notes SET visibility = 'private' WHERE visibility = 'selected' AND id IN"
-                     " (SELECT note_id FROM note_shares WHERE group_id = ?) AND id NOT IN"
-                     " (SELECT note_id FROM note_shares WHERE group_id != ?)", (gid, gid))
-        conn.execute("DELETE FROM groups WHERE id = ?", (gid,))
+        affected = [r[0] for r in conn.execute("SELECT note_id FROM note_shares WHERE group_id = ?", (gid,))]
+        conn.execute("DELETE FROM groups WHERE id = ?", (gid,))   # its note_shares go with it
+        # a note shared only with this group is now private (never wider); keep the
+        # old summary column in step
+        for nid in affected:
+            conn.execute("UPDATE notes SET visibility = 'private' WHERE id = ? AND share_everyone = 0 AND share_household = 0"
+                         " AND NOT EXISTS (SELECT 1 FROM note_shares WHERE note_id = ?)", (nid, nid))

@@ -7,7 +7,8 @@ from app import notes_html
 from app.deps import get_conn, get_refs, get_user_id
 from app.search import fts_query
 from app.routers.docs import para_ref
-from app.visibility import household_owned, note_visible, person
+from app.visibility import (default_share, household_owned, is_shared, legacy_visibility, my_group_ids,
+                            note_groups, note_visible, person, summary)
 
 router = APIRouter(prefix="/api", tags=["markup"])
 
@@ -49,9 +50,7 @@ def note_dict(conn, refs, row, relation="on", me: int | None = None):
         (row["id"],))]
     anchor = refs.describe(row["start_verse_id"], row["end_verse_id"]) if row["start_verse_id"] else None
     para = para_ref(conn, row["para_id"]) if row["para_id"] else None
-    groups = [{"id": g[0], "name": g[1]} for g in conn.execute(
-        "SELECT g.id, g.name FROM note_shares s JOIN groups g ON g.id = s.group_id WHERE s.note_id = ? ORDER BY g.name",
-        (row["id"],))]
+    groups = note_groups(conn, row["id"])
     reactions = {}
     mine_r = set()
     for emoji, uid in conn.execute("SELECT emoji, user_id FROM reactions WHERE note_id = ?", (row["id"],)):
@@ -64,7 +63,9 @@ def note_dict(conn, refs, row, relation="on", me: int | None = None):
         "anchor": anchor, "para": para, "mentions": mentions, "relation": relation,
         "created_at": row["created_at"], "updated_at": row["updated_at"],
         "author": person(conn, row["owner_id"]), "mine": row["owner_id"] == me,
-        "visibility": row["visibility"], "groups": groups, "comments": comments,
+        "visibility": summary(bool(row["share_everyone"]), bool(row["share_household"]), bool(groups)),
+        "share": {"everyone": bool(row["share_everyone"]), "household": bool(row["share_household"]), "groups": groups},
+        "groups": groups, "comments": comments,
         "reactions": [{"emoji": e, "count": reactions.get(e, 0), "mine": e in mine_r} for e in REACTIONS],
     }
 
@@ -214,38 +215,56 @@ def set_highlight(body: HighlightIn, conn=Depends(get_conn), user_id=Depends(get
 
 
 # --- notes ---------------------------------------------------------------------
+class ShareIn(BaseModel):
+    """Who can see a note. Tick any mix; nothing ticked = only you."""
+    everyone: bool = False
+    household: bool = False
+    group_ids: list[int] = Field(default_factory=list, max_length=50)
+
+
 class NoteIn(BaseModel):
     body_html: str = Field(max_length=MAX_NOTE_HTML)
     start_verse_id: int | None = None
     end_verse_id: int | None = None
     para_id: int | None = None
-    visibility: str = "household"
+    share: ShareIn | None = None              # leave out to use your default
+    visibility: str | None = None             # older clients: private | household | selected
     group_ids: list[int] = Field(default_factory=list, max_length=50)
 
 
 class NotePatch(BaseModel):
     body_html: str | None = Field(None, max_length=MAX_NOTE_HTML)
+    share: ShareIn | None = None
     visibility: str | None = None
     group_ids: list[int] | None = Field(None, max_length=50)
 
 
-def _check_sharing(conn, user_id, visibility, group_ids):
-    if visibility not in VISIBILITIES:
-        raise HTTPException(422, "visibility must be private, household or selected")
-    if visibility != "selected":
-        return []
-    ids = sorted(set(group_ids))
-    if not ids:
-        raise HTTPException(422, "Pick at least one group to share with")
-    q = ",".join("?" * len(ids))
-    ok = {r[0] for r in conn.execute(
-        f"SELECT group_id FROM group_members WHERE user_id = ? AND group_id IN ({q})", (user_id, *ids))}
-    if ok != set(ids):
+def check_share(conn, user_id, share: ShareIn) -> tuple[bool, bool, list[int]]:
+    """(everyone, household, group ids), checked. "Everyone" already covers the rest."""
+    ids = sorted(set(share.group_ids))
+    if ids and not set(ids) <= my_group_ids(conn, user_id):
         raise HTTPException(422, "You can only share with groups you're in")
-    return ids
+    if share.everyone:
+        return True, False, []
+    return False, share.household, ids
 
 
-def _set_shares(conn, note_id, ids):
+def _resolve_share(conn, user_id, share: ShareIn | None, visibility: str | None, group_ids) -> tuple[bool, bool, list[int]]:
+    if share is not None:
+        return check_share(conn, user_id, share)
+    if visibility is not None:   # the old one-choice format
+        if visibility not in VISIBILITIES:
+            raise HTTPException(422, "visibility must be private, household or selected")
+        if visibility == "selected" and not group_ids:
+            raise HTTPException(422, "Pick at least one group to share with")
+        return check_share(conn, user_id, ShareIn(household=visibility == "household",
+                                                  group_ids=group_ids if visibility == "selected" else []))
+    return check_share(conn, user_id, ShareIn(**default_share(conn, user_id)))
+
+
+def _apply_share(conn, note_id, everyone: bool, household: bool, ids: list[int]):
+    conn.execute("UPDATE notes SET share_everyone = ?, share_household = ?, visibility = ? WHERE id = ?",
+                 (int(everyone), int(household), legacy_visibility(everyone, household, bool(ids)), note_id))
     conn.execute("DELETE FROM note_shares WHERE note_id = ?", (note_id,))
     conn.executemany("INSERT INTO note_shares VALUES (?, ?)", [(note_id, g) for g in ids])
 
@@ -284,17 +303,17 @@ def create_note(body: NoteIn, conn=Depends(get_conn), refs=Depends(get_refs),
     if body.para_id is not None and not conn.execute(
             "SELECT 1 FROM doc_paras WHERE id = ?", (body.para_id,)).fetchone():
         raise HTTPException(422, "Unknown paragraph")
-    groups = _check_sharing(conn, user_id, body.visibility, body.group_ids)
+    everyone, household, groups = _resolve_share(conn, user_id, body.share, body.visibility, body.group_ids)
     html = notes_html.sanitize(body.body_html)
     parsed = notes_html.read(html)
     if not parsed["text"]:
         raise HTTPException(422, "Note is empty")
     with conn:
         cur = conn.execute(
-            "INSERT INTO notes (owner_id, start_verse_id, end_verse_id, para_id, body_html, body_text, visibility)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)", (user_id, start, end, body.para_id, html, parsed["text"], body.visibility))
+            "INSERT INTO notes (owner_id, start_verse_id, end_verse_id, para_id, body_html, body_text)"
+            " VALUES (?, ?, ?, ?, ?, ?)", (user_id, start, end, body.para_id, html, parsed["text"]))
         _save_note_parts(conn, cur.lastrowid, parsed)
-        _set_shares(conn, cur.lastrowid, groups)
+        _apply_share(conn, cur.lastrowid, everyone, household, groups)
         conn.execute("INSERT INTO activity (actor_id, verb, object_id) VALUES (?, 'note', ?)", (user_id, cur.lastrowid))
     return note_dict(conn, refs, conn.execute("SELECT * FROM notes WHERE id = ?", (cur.lastrowid,)).fetchone(), me=user_id)
 
@@ -319,12 +338,10 @@ def update_note(note_id: int, body: NotePatch, conn=Depends(get_conn), refs=Depe
             conn.execute("UPDATE notes SET body_html = ?, body_text = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                          (html, parsed["text"], note_id))
             _save_note_parts(conn, note_id, parsed)
-        if body.visibility is not None:
+        if body.share is not None or body.visibility is not None:
             current = [r[0] for r in conn.execute("SELECT group_id FROM note_shares WHERE note_id = ?", (note_id,))]
-            groups = _check_sharing(conn, user_id, body.visibility,
-                                    body.group_ids if body.group_ids is not None else current)
-            conn.execute("UPDATE notes SET visibility = ? WHERE id = ?", (body.visibility, note_id))
-            _set_shares(conn, note_id, groups)
+            _apply_share(conn, note_id, *_resolve_share(conn, user_id, body.share, body.visibility,
+                                                        body.group_ids if body.group_ids is not None else current))
     return note_dict(conn, refs, conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone(), me=user_id)
 
 

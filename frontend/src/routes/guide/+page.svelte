@@ -292,15 +292,17 @@
 				<li>Choose <strong>who can see it</strong> (next section), then <strong>Save note</strong>{#if !phone} (or {@render keys(['⌘', '↵'])}){/if}.</li>
 			</ul>
 			<h3>Who can see a note</h3>
-			<p>Under the writing box is <span class="mono">visible to</span> with three choices:</p>
+			<p>Under the writing box is <span class="mono">visible to</span>. Tap as many as you like. A line underneath says exactly who will see it.</p>
 			<table class="tbl">
 				<tbody>
-					<tr><td><span class="chip">🔒 Only me</span></td><td>Private. Just you.</td></tr>
-					<tr><td><span class="chip on">{session.me?.household ?? 'Your household'}</span></td><td>Everyone in your household. This is the default.</td></tr>
-					<tr><td><span class="chip">Groups</span></td><td>Only the groups you pick, like "Siblings". Groups are made on the <a href="/family">Family</a> page.</td></tr>
+					<tr><td><span class="chip">🔒 Only me</span></td><td>Private. Just you. Tapping it clears everything else.</td></tr>
+					<tr><td><span class="chip on">🏠 {session.me?.household ?? 'Your household'}</span></td><td>Everyone in your household.</td></tr>
+					<tr><td><span class="chip">🌐 Everyone</span></td><td>Everyone with an account on our Iron Rod, in every household (new people included automatically).</td></tr>
+					<tr><td><span class="chip">Group names</span></td><td>Only the people in that group, like "Siblings". Make groups on the <a href="/family">Family</a> page.</td></tr>
 				</tbody>
 			</table>
-			<p>You can change it later: open the note's <strong>edit</strong> button. Only you can edit or delete your own notes.</p>
+			<p>Mix them: for example <strong>household + Siblings</strong> reaches both. Change it later with the note's <strong>edit</strong> button. Only you can edit or delete your own notes.</p>
+			<p><strong>Your default:</strong> new notes start with your household. To change that, for example to always share with everyone, go to <a href="/account">Account</a> → <strong>Default sharing</strong>.</p>
 			<p>Notes don't have to be on a verse. On the <a href="/notes">Notes</a> page you can write a free-standing note, search all notes, filter by tag, and switch between <strong>Everyone</strong>, <strong>Mine</strong> and <strong>Family</strong>.</p>
 		</section>
 
@@ -357,9 +359,10 @@
 			<h3>Households and groups</h3>
 			<p>
 				A <strong>household</strong> is a family unit, like your home, or Grandma &amp; Grandpa's. Notes shared with
-				"household" go to everyone in yours. A <strong>group</strong> is any set of people you choose, from any household,
+				your household go to everyone in yours, <em>not</em> to other households. To reach everybody, pick
+				<strong>🌐 Everyone</strong>. A <strong>group</strong> is any set of people you choose, from any household,
 				for example all the siblings or a Sunday School class. Make one on the <a href="/family">Family</a> page with
-				<strong>+ New group</strong>, then pick it when you share a note.
+				<strong>+ New group</strong>, then tap it when you share a note.
 			</p>
 			<div class="note"><strong>Always private:</strong> your highlights, reading plans and journal are never shared with anyone.</div>
 		</section>

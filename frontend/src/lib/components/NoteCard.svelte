@@ -9,10 +9,20 @@
 
 	// older callers / mentions may not carry the sharing fields
 	const mine = $derived(note.mine ?? true);
-	const shareLabel = $derived(
-		note.visibility === 'private' ? '🔒 only you'
-		: note.visibility === 'selected' ? (note.groups ?? []).map((g) => g.name).join(', ') || 'groups'
-		: null
+	// Small tag saying who can see it (nothing shown for the common "my household" case)
+	const shareLabel = $derived.by(() => {
+		const sh = note.share;
+		if (!sh) return note.visibility === 'private' ? '🔒 only you' : null;
+		if (sh.everyone) return '🌐 everyone';
+		const groups = (sh.groups ?? []).map((g) => g.name);
+		if (!sh.household && !groups.length) return '🔒 only you';
+		if (sh.household && !groups.length) return null;
+		return [sh.household ? '🏠 household' : null, ...groups].filter(Boolean).join(' + ');
+	});
+	const editShare = $derived(
+		note.share
+			? { everyone: note.share.everyone, household: note.share.household, group_ids: (note.share.groups ?? []).map((g) => g.id) }
+			: null
 	);
 
 	let editing = $state(false);
@@ -83,8 +93,7 @@
 			saveLabel="Update"
 			autofocus
 			sharing
-			visibility={note.visibility ?? 'household'}
-			groupIds={(note.groups ?? []).map((g) => g.id)}
+			share={editShare}
 			onsave={save}
 			oncancel={() => (editing = false)}
 		/>

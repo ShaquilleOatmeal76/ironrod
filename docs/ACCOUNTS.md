@@ -16,12 +16,17 @@ How Iron Rod handles people, and why it's built the way it is.
 | Thing | Who sees it |
 |---|---|
 | Note: *Only me* | you |
-| Note: *Household* (default) | your household |
-| Note: *Groups* | members of the groups you pick |
+| Note: *🏠 Household* | your household |
+| Note: *🌐 Everyone* | every account on this Iron Rod, any household |
+| Note: *groups* | members of the groups you pick |
+| Note: a mix (e.g. household + Siblings) | anyone matched by any of them |
 | Links between verses / talks | your household |
 | Highlights, reading plans, streaks | only you |
 | Milestones in the feed | your household |
 | Journal | only you. Not even an admin can read it |
+
+Each person picks a **default** for new notes (Account → Default sharing;
+"your household" until they change it) and can change any note later.
 
 Visibility is checked on the server every time anything is read: in the
 reader, search, the graph, the notes list and the feed. It's checked again at

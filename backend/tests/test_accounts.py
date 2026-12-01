@@ -239,3 +239,69 @@ def test_guide_seen_flag(client):
     client.post("/api/me/guide-seen")
     assert client.get("/api/me").json()["guide_seen"] is True
     assert "guide_seen" in me
+
+
+def test_multi_audience_sharing_and_defaults(family):
+    k = family["kade"]
+    me = k.get("/api/me").json()
+    inv0 = k.post("/api/invites", json={"household_id": me["household_id"]}).json()
+    s = new_client(k.app)   # a fresh household member (earlier tests sign Sarah out)
+    assert s.post(f"/api/join/{inv0['token']}", json={"username": "jenna", "display_name": "Jenna B",
+                                                      "password": PW}).status_code == 200
+    # someone in another household, signed in fresh for this test
+    hh = k.post("/api/households", json={"name": "Cousins"}).json()
+    inv = k.post("/api/invites", json={"household_id": hh["id"]}).json()
+    g = new_client(k.app)
+    assert g.post(f"/api/join/{inv['token']}", json={"username": "cousin", "display_name": "Cousin Al",
+                                                     "password": PW}).status_code == 200
+    ids = {p["username"]: p["id"] for h in k.get("/api/people").json() for p in h["members"]}
+    v = vid(k, "Moroni 10:4")
+    grp = k.post("/api/groups", json={"name": "Kade+Cousin", "member_ids": [ids["kade"], ids["cousin"]]}).json()
+
+    def sees(c, note_id):
+        r = c.get("/api/notes", params={"limit": 200})
+        assert r.status_code == 200, r.text
+        return any(n["id"] == note_id for n in r.json())
+
+    # household + a group: Sarah (household) and Grandma (group) both see it
+    both = k.post("/api/notes", json={"body_html": "<p>both audiences</p>", "start_verse_id": v, "end_verse_id": v,
+                                      "share": {"household": True, "group_ids": [grp["id"]]}}).json()
+    assert both["visibility"] == "mixed" and both["share"]["household"] and both["share"]["groups"][0]["id"] == grp["id"]
+    assert sees(s, both["id"]) and sees(g, both["id"])
+
+    # everyone: crosses households with no group needed
+    ev = s.post("/api/notes", json={"body_html": "<p>for everyone</p>", "share": {"everyone": True, "household": True}}).json()
+    assert ev["visibility"] == "everyone" and ev["share"] == {"everyone": True, "household": False, "groups": []}
+    assert sees(g, ev["id"]) and sees(k, ev["id"])
+
+    # nothing ticked = private
+    priv = k.post("/api/notes", json={"body_html": "<p>mine</p>", "share": {}}).json()
+    assert priv["visibility"] == "private" and not sees(s, priv["id"]) and not sees(g, priv["id"])
+
+    # can't share with a group you're not in
+    assert s.post("/api/notes", json={"body_html": "<p>x</p>", "share": {"group_ids": [grp["id"]]}}).status_code == 422
+
+    # narrowing later takes effect right away
+    k.patch(f"/api/notes/{both['id']}", json={"share": {"group_ids": [grp["id"]]}})
+    assert not sees(s, both["id"]) and sees(g, both["id"])
+
+    # defaults: new notes without a choice follow your default
+    assert k.get("/api/me").json()["default_share"] == {"everyone": False, "household": True, "group_ids": []}
+    me = k.patch("/api/me", json={"default_share": {"household": True, "group_ids": [grp["id"]]}}).json()
+    assert me["default_share"] == {"everyone": False, "household": True, "group_ids": [grp["id"]]}
+    d = k.post("/api/notes", json={"body_html": "<p>default applied</p>"}).json()
+    assert d["share"]["household"] and [x["id"] for x in d["share"]["groups"]] == [grp["id"]]
+    assert s.patch("/api/me", json={"default_share": {"group_ids": [grp["id"]]}}).status_code == 422
+
+    # deleting the group: household+group note stays household; group-only notes go private, never wider
+    k.delete(f"/api/groups/{grp['id']}")
+    after = {n["id"]: n for n in k.get("/api/notes", params={"author": "me", "limit": 200}).json()}
+    assert after[d["id"]]["visibility"] == "household"
+    assert after[both["id"]]["visibility"] == "private" and not sees(g, both["id"])
+    # and a group you've left drops out of your default
+    assert k.get("/api/me").json()["default_share"]["group_ids"] == []
+    k.patch("/api/me", json={"default_share": {"household": True}})
+
+    # the feed follows the same rules
+    feed_g = [i["note"]["id"] for i in g.get("/api/feed").json()["items"] if i["verb"] == "note"]
+    assert ev["id"] in feed_g and priv["id"] not in feed_g
