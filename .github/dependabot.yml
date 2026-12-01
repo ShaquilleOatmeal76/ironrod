@@ -38,3 +38,11 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # Base images: stay on the Python and Node versions we chose (3.12, 22 LTS)
+    # and only take their patch releases. Moving to a new version is a
+    # deliberate decision, not an automatic one.
+    ignore:
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
