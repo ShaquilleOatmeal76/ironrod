@@ -12,7 +12,7 @@ from app.visibility import (default_share, household_owned, is_shared, legacy_vi
 
 router = APIRouter(prefix="/api", tags=["markup"])
 
-COLORS = ("promise", "christ", "doctrine", "question")
+from app.routers.highlights import resolve_label, set_verse_range
 MAX_NOTE_HTML = 50_000
 
 
@@ -107,7 +107,7 @@ def suggest_refs(q: str = "", refs=Depends(get_refs)):
 @router.get("/annotations/{volume}/{book}/{chapter}")
 def chapter_annotations(volume: str, book: str, chapter: int, conn=Depends(get_conn),
                         user_id=Depends(get_user_id)):
-    """Per-verse highlight color and note/link counts, keyed by verse number."""
+    """Per-verse highlight (your label id) and note/link counts, keyed by verse number."""
     first, last = _chapter_bounds(conn, volume, book, chapter)
     out: dict[int, dict] = {}
 
@@ -115,7 +115,7 @@ def chapter_annotations(volume: str, book: str, chapter: int, conn=Depends(get_c
         return out.setdefault(verse_id - first + 1, {"highlight": None, "notes": 0, "links": 0})
 
     for h in conn.execute(
-            "SELECT start_verse_id, end_verse_id, color FROM highlights"
+            "SELECT start_verse_id, end_verse_id, label_id FROM highlights"
             " WHERE owner_id = ? AND start_verse_id <= ? AND end_verse_id >= ? ORDER BY id",
             (user_id, last, first)):
         for vid in range(max(h[0], first), min(h[1], last) + 1):
@@ -152,38 +152,40 @@ def chapter_annotations(volume: str, book: str, chapter: int, conn=Depends(get_c
 
 # --- one verse in detail -------------------------------------------------------
 @router.get("/verses/{verse_id}")
-def verse_details(verse_id: int, conn=Depends(get_conn), refs=Depends(get_refs),
+def verse_details(verse_id: int, end: int | None = None, conn=Depends(get_conn), refs=Depends(get_refs),
                   user_id=Depends(get_user_id)):
-    _check_range(conn, verse_id, verse_id)
+    """One verse, or a range with ?end=<verse id>: highlight, notes and links that touch it."""
+    start, end = verse_id, (end if end is not None else verse_id)
+    _check_range(conn, start, end)
     hl = conn.execute(
-        "SELECT color FROM highlights WHERE owner_id = ? AND start_verse_id <= ? AND end_verse_id >= ?"
-        " ORDER BY id DESC LIMIT 1", (user_id, verse_id, verse_id)).fetchone()
+        "SELECT label_id FROM highlights WHERE owner_id = ? AND start_verse_id <= ? AND end_verse_id >= ?"
+        " ORDER BY id DESC LIMIT 1", (user_id, start, start)).fetchone()
     vis, vargs = note_visible("n", user_id)
     on = conn.execute(
         f"SELECT n.* FROM notes n WHERE n.start_verse_id <= ? AND n.end_verse_id >= ? AND {vis} ORDER BY n.created_at DESC",
-        (verse_id, verse_id, *vargs)).fetchall()
+        (end, start, *vargs)).fetchall()
     mentioned = conn.execute(
         f"SELECT n.* FROM notes n JOIN note_refs r ON r.note_id = n.id"
         f" WHERE r.start_verse_id <= ? AND r.end_verse_id >= ? AND {vis} AND n.id NOT IN"
         f" (SELECT id FROM notes WHERE start_verse_id <= ? AND end_verse_id >= ?)"
-        f" GROUP BY n.id ORDER BY n.created_at DESC", (verse_id, verse_id, *vargs, verse_id, verse_id)).fetchall()
+        f" GROUP BY n.id ORDER BY n.created_at DESC", (end, start, *vargs, end, start)).fetchall()
     hh, hargs = household_owned("l", user_id)
     links = []
     for l in conn.execute(
             f"SELECT * FROM links l WHERE ((a_start_verse_id <= ? AND a_end_verse_id >= ?)"
             f" OR (b_start_verse_id <= ? AND b_end_verse_id >= ?)) AND {hh} ORDER BY created_at DESC",
-            (verse_id, verse_id, verse_id, verse_id, *hargs)):
-        on_a = l["a_start_verse_id"] <= verse_id <= l["a_end_verse_id"]
+            (end, start, end, start, *hargs)):
+        on_a = l["a_start_verse_id"] <= end and l["a_end_verse_id"] >= start
         other = (l["b_start_verse_id"], l["b_end_verse_id"]) if on_a else (l["a_start_verse_id"], l["a_end_verse_id"])
         links.append({"id": l["id"], "label": l["label"], "kind": "verse", "other": refs.describe(*other),
                       "author": person(conn, l["owner_id"]), "mine": l["owner_id"] == user_id})
     for l in conn.execute(
             f"SELECT * FROM para_links l WHERE start_verse_id <= ? AND end_verse_id >= ? AND {hh} ORDER BY created_at DESC",
-            (verse_id, verse_id, *hargs)):
+            (end, start, *hargs)):
         links.append({"id": l["id"], "label": l["label"], "kind": "para", "other": para_ref(conn, l["para_id"]),
                       "author": person(conn, l["owner_id"]), "mine": l["owner_id"] == user_id})
     return {
-        "ref": refs.describe(verse_id, verse_id),
+        "ref": refs.describe(start, end),
         "highlight": hl[0] if hl else None,
         "notes": [note_dict(conn, refs, n, "on", user_id) for n in on]
                  + [note_dict(conn, refs, n, "mentions", user_id) for n in mentioned],
@@ -195,23 +197,16 @@ def verse_details(verse_id: int, conn=Depends(get_conn), refs=Depends(get_refs),
 class HighlightIn(BaseModel):
     start_verse_id: int
     end_verse_id: int
-    color: str | None = None   # None removes the highlight
+    label_id: int | None = None   # one of your labels; leave out (and color) to remove
+    color: str | None = None      # older app versions: promise | christ | doctrine | question
 
 
 @router.put("/highlights")
 def set_highlight(body: HighlightIn, conn=Depends(get_conn), user_id=Depends(get_user_id)):
     _check_range(conn, body.start_verse_id, body.end_verse_id)
-    if body.color is not None and body.color not in COLORS:
-        raise HTTPException(422, f"color must be one of {', '.join(COLORS)}")
-    with conn:
-        conn.execute(
-            "DELETE FROM highlights WHERE owner_id = ? AND start_verse_id <= ? AND end_verse_id >= ?",
-            (user_id, body.end_verse_id, body.start_verse_id))
-        if body.color:
-            conn.execute(
-                "INSERT INTO highlights (owner_id, start_verse_id, end_verse_id, color) VALUES (?, ?, ?, ?)",
-                (user_id, body.start_verse_id, body.end_verse_id, body.color))
-    return {"color": body.color}
+    label = resolve_label(conn, user_id, body.label_id, body.color)
+    set_verse_range(conn, user_id, body.start_verse_id, body.end_verse_id, label)
+    return {"label_id": label}
 
 
 # --- notes ---------------------------------------------------------------------

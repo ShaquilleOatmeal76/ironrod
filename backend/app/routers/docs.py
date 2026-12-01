@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.deps import get_conn, get_refs, get_user_id, require_admin
+from app.routers.highlights import resolve_label
 from app.visibility import household_owned, note_visible, person
 from app.importers import jobs
 
@@ -74,7 +75,7 @@ def read_doc(doc_id: int, conn=Depends(get_conn), refs=Depends(get_refs), user_i
     if ids:
         lo, hi = min(ids), max(ids)
         for pid, color in conn.execute(
-                "SELECT para_id, color FROM para_highlights WHERE owner_id = ? AND para_id BETWEEN ? AND ?",
+                "SELECT para_id, label_id FROM para_highlights WHERE owner_id = ? AND para_id BETWEEN ? AND ?",
                 (user_id, lo, hi)):
             ann.setdefault(pid, {"highlight": None, "notes": 0, "links": 0})["highlight"] = color
         vis, vargs = note_visible("n", user_id)
@@ -105,7 +106,7 @@ def para_details(para_id: int, conn=Depends(get_conn), refs=Depends(get_refs), u
     ref = para_ref(conn, para_id)
     if not ref:
         raise HTTPException(404, "Not found")
-    hl = conn.execute("SELECT color FROM para_highlights WHERE owner_id = ? AND para_id = ?",
+    hl = conn.execute("SELECT label_id FROM para_highlights WHERE owner_id = ? AND para_id = ?",
                       (user_id, para_id)).fetchone()
     vis, vargs = note_visible("n", user_id)
     hh, hargs = household_owned("l", user_id)
@@ -122,21 +123,21 @@ def para_details(para_id: int, conn=Depends(get_conn), refs=Depends(get_refs), u
 # --- markup on paragraphs ---------------------------------------------------------------
 class ParaHighlightIn(BaseModel):
     para_id: int
-    color: str | None = None
+    label_id: int | None = None
+    color: str | None = None      # older app versions
 
 
 @router.put("/para-highlights")
 def set_para_highlight(body: ParaHighlightIn, conn=Depends(get_conn), user_id=Depends(get_user_id)):
     if not conn.execute("SELECT 1 FROM doc_paras WHERE id = ?", (body.para_id,)).fetchone():
         raise HTTPException(422, "Unknown paragraph")
-    if body.color is not None and body.color not in ("promise", "christ", "doctrine", "question"):
-        raise HTTPException(422, "Invalid color")
+    label = resolve_label(conn, user_id, body.label_id, body.color)
     with conn:
         conn.execute("DELETE FROM para_highlights WHERE owner_id = ? AND para_id = ?", (user_id, body.para_id))
-        if body.color:
-            conn.execute("INSERT INTO para_highlights (owner_id, para_id, color) VALUES (?, ?, ?)",
-                         (user_id, body.para_id, body.color))
-    return {"color": body.color}
+        if label:
+            conn.execute("INSERT INTO para_highlights (owner_id, para_id, label_id) VALUES (?, ?, ?)",
+                         (user_id, body.para_id, label))
+    return {"label_id": label}
 
 
 class ParaLinkIn(BaseModel):

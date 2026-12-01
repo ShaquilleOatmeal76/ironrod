@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from app import db
 from app.deps import current_session
 from app.refs import RefIndex
-from app.routers import accounts, docs, graph, journal, library, markup, plans, search, social, twofactor, security_log
+from app.routers import accounts, docs, graph, journal, library, markup, plans, search, social, twofactor, security_log, highlights
 from app import netinfo
 from app.headers import security_headers
 
@@ -56,6 +56,7 @@ app.include_router(graph.router, dependencies=[Depends(current_session)])
 app.include_router(accounts.router)
 app.include_router(twofactor.router, dependencies=[Depends(current_session)])
 app.include_router(security_log.router, dependencies=[Depends(current_session)])
+app.include_router(highlights.router, dependencies=[Depends(current_session)])
 app.include_router(journal.router, dependencies=[Depends(current_session)])
 app.include_router(social.router, dependencies=[Depends(current_session)])
 

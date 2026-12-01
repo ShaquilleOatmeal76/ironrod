@@ -78,7 +78,7 @@
 	const firstFive = [
 		[['⌘', 'K'], 'Open the search box (on Windows: Ctrl K). Works everywhere.'],
 		[['j'], 'Next verse (k goes back).'],
-		[['1'], 'Highlight the selected verse. 1–4 are the four colors.'],
+		[['1'], 'Highlight the selected verse. 1–9 are your highlight labels.'],
 		[['n'], 'Write a note on the selected verse.'],
 		[['?'], 'Show every shortcut. Press esc to close.']
 	];
@@ -117,11 +117,10 @@
 		{
 			title: 'With a verse selected',
 			rows: [
-				['1', 'highlight: promise (amber)'],
-				['2', 'highlight: Christ (teal)'],
-				['3', 'highlight: doctrine (blue)'],
-				['4', 'highlight: question (purple)'],
+				['1 … 9', 'highlight with your labels, in your order'],
 				['same number again', 'remove the highlight'],
+				['shift + j', 'add the next verse to the selection'],
+				['shift + k', 'add the previous verse'],
 				['n', 'write a note'],
 				['l', 'link to another verse'],
 				['y', 'copy the verse with its reference']
@@ -240,9 +239,11 @@
 			<h3>Finding your way around</h3>
 			{#if phone}
 				<p>The bar at the bottom has the main places: <strong>Read</strong>, <strong>Talks</strong>, <strong>Plans</strong>, <strong>Notes</strong> and <strong>Search</strong>.
-					The <strong>☰</strong> button (top left) opens the full list of books plus Family feed and Journal. Your <strong>initials</strong> (top right) open your account menu.</p>
+					The <strong>☰</strong> button (top left) opens the full list of books plus Family feed and Journal. You can rearrange that list with <strong>⚙ customize sidebar</strong> at its bottom. Your <strong>initials</strong> (top right) open your account menu.</p>
 			{:else}
 				<p>The left side lists every book of scripture, with links to the feed, journal, plans, talks and notes above it.
+					It's grouped into <strong>Study</strong>, <strong>Mine</strong> and <strong>Family</strong>. Make it yours with
+					<strong>⚙ customize sidebar</strong> at the bottom: drag things into your order (scripture volumes too), or hide what you don't use. It's saved to your account.
 					Want more room to read? Hide it with the <strong>☰</strong> button at the top left (or press <kbd>b</kbd>), and bring it back the same way.
 					The box at the top is search, and your <strong>initials</strong> (top right) open your account menu.</p>
 			{/if}
@@ -269,15 +270,24 @@
 		<!-- ───────────────────────── highlights -->
 		<section id="highlight">
 			<h2><span class="num mono">03</span>Highlighting</h2>
-			<p>{phone ? 'Tap' : 'Click'} any verse to select it. A row of buttons appears under it. Highlights have a <em>meaning</em>, not just a color, so later you can find every promise or every question you marked.</p>
+			<p>{phone ? 'Tap' : 'Click'} any verse to select it. A row of buttons appears under it: your <strong>highlight labels</strong>. Highlights have a <em>meaning</em>, not just a color, so later you can find every promise or every question you marked.</p>
+			<p>Everyone starts with these eight{#if !phone}, on number keys <kbd>1</kbd>–<kbd>8</kbd>{/if}:</p>
 			<div class="swatches">
-				<div><span class="sw" style="background:var(--hl-promise)"></span><strong>Promise</strong><span>blessings the Lord promises{#if !phone} · key <kbd>1</kbd>{/if}</span></div>
-				<div><span class="sw" style="background:var(--hl-christ)"></span><strong>Christ</strong><span>about the Savior{#if !phone} · key <kbd>2</kbd>{/if}</span></div>
-				<div><span class="sw" style="background:var(--hl-doctrine)"></span><strong>Doctrine</strong><span>teachings &amp; principles{#if !phone} · key <kbd>3</kbd>{/if}</span></div>
-				<div><span class="sw" style="background:var(--hl-question)"></span><strong>Question</strong><span>something to ponder or ask about{#if !phone} · key <kbd>4</kbd>{/if}</span></div>
+				{#each [['amber', 'Promise', 'blessings the Lord promises'], ['teal', 'Christ', 'about the Savior'], ['blue', 'Doctrine', 'teachings & principles'], ['purple', 'Question', 'something to ponder or ask'], ['red', 'Commandment', 'things the Lord asks us to do'], ['green', 'Prophecy', 'foretold events'], ['sky', 'Covenant', 'promises we make with God'], ['pink', 'Favorite', 'verses you love']] as [c, n, d]}
+					<div><span class="sw" style="background:var(--pal-{c})"></span><strong>{n}</strong><span>{d}</span></div>
+				{/each}
 			</div>
-			<p>Choose the same color again to remove it. Your highlights are <strong>only yours</strong>. Nobody else sees them.</p>
-			<p>The same row has <strong>Note</strong>, <strong>Link</strong> and <strong>Copy</strong> (copies the verse with its reference, ready to paste into a text).</p>
+			<p><strong>Make them yours:</strong> <a href="/account#labels">Account → Highlight labels</a> (or the <strong>✎</strong> at the end of the highlight buttons). Rename any label, pick from 12 colors, drag them into your order (the first nine get number keys), add your own up to nine, or delete one. When you delete a label that's in use, it asks whether to move those highlights to another label or remove them.</p>
+			<p>Choose the same label again to remove it. Your highlights and labels are <strong>only yours</strong>. Nobody else sees them.</p>
+			<h3>Several verses at once</h3>
+			{#if phone}
+				<p>Tap the first verse, tap <strong>Select more</strong>, then tap the last verse. Highlight, note, link or copy then applies to all of them.</p>
+			{:else}
+				<p>Click the first verse, then <kbd>shift</kbd>-click the last one (or press <kbd>shift</kbd> + <kbd>j</kbd> / <kbd>k</kbd>). There's also a <strong>Select more</strong> button. Highlight, note, link or copy then applies to the whole selection.</p>
+			{/if}
+			<p>The same row has <strong>Note</strong>, <strong>Link</strong> and <strong>Copy</strong> (copies the verses with their reference, ready to paste into a text).</p>
+			<h3>Easier reading</h3>
+			<p>Tap <strong>Aa</strong> at the top of any chapter to make the text bigger or smaller, space the lines out, or make the column wider. It's saved to your account, so it's the same on every device. Also under <a href="/account#reading">Account → Reading</a>.</p>
 		</section>
 
 		<!-- ───────────────────────── notes -->

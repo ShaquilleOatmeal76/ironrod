@@ -1,7 +1,7 @@
 <script>
 	import { untrack } from 'svelte';
 	import { api, refHref } from '#lib/api.js';
-	import { byId } from '#lib/highlights.js';
+	import { labelById, paint } from '#lib/highlights.svelte.js';
 	import { refreshProgress } from '#lib/reader.svelte.js';
 	import NoteCard from './NoteCard.svelte';
 	import NoteEditor from './NoteEditor.svelte';
@@ -92,8 +92,8 @@
 	<header class="head">
 		<div class="title-row">
 			<h2 class="mono">¶{details?.ref.position ?? '…'}</h2>
-			{#if details?.highlight}
-				<span class="hl mono" style="--c:{byId[details.highlight].color}"><span class="sw" aria-hidden="true"></span>{byId[details.highlight].label.toLowerCase()}</span>
+			{#if details?.highlight && labelById(details.highlight)}
+				<span class="hl mono" style="--c:{paint(labelById(details.highlight).color)}"><span class="sw" aria-hidden="true"></span>{labelById(details.highlight).name.toLowerCase()}</span>
 			{/if}
 			<span class="grow"></span>
 			{#if onclose}<button class="close" aria-label="Close panel" onclick={onclose}>×</button>{/if}

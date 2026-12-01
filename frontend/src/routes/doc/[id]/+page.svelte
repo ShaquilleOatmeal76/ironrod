@@ -4,7 +4,8 @@
 	import { tick } from 'svelte';
 	import { api, refHref } from '#lib/api.js';
 	import { reader, refreshProgress } from '#lib/reader.svelte.js';
-	import { HIGHLIGHTS, byId, byKey } from '#lib/highlights.js';
+	import { labels, labelById, labelByKey, paint } from '#lib/highlights.svelte.js';
+	import { session } from '#lib/session.svelte.js';
 	import { palette, registerCommands, pushRecent } from '#lib/commands.svelte.js';
 	import ParaPanel from '#lib/components/ParaPanel.svelte';
 	import SidePanel from '#lib/components/SidePanel.svelte';
@@ -96,7 +97,7 @@
 
 	$effect(() =>
 		registerCommands([
-			...HIGHLIGHTS.map((h) => ({ id: `hl-${h.id}`, title: `Highlight as ${h.label}`, hint: `hl ${h.id}`, group: 'verse', keys: h.key, run: () => highlight(h.id), when: () => !!selected })),
+			...labels.list.map((h) => ({ id: `hl-${h.id}`, title: `Highlight as ${h.name}`, hint: 'hl label', group: 'verse', keys: h.key ?? undefined, run: () => highlight(h.id), when: () => !!selected })),
 			{ id: 'note', title: 'Write a note on this paragraph', group: 'verse', keys: 'n', run: () => ((sheetOpen = true), noteSignal++), when: () => !!selected },
 			{ id: 'link', title: 'Link this paragraph to a verse', group: 'verse', keys: 'l', run: () => ((sheetOpen = true), linkSignal++), when: () => !!selected },
 			{ id: 'split', title: 'Open in split view', group: 'go', keys: 's', run: () => goto(splitHref) },
@@ -116,7 +117,7 @@
 		else if (e.key === '[' && doc.prev_id) goto(`/doc/${doc.prev_id}`);
 		else if (e.key === 's') goto(splitHref);
 		else if (e.key === 'Escape' && sel) select(sel);
-		else if (selected && byKey[e.key]) highlight(byKey[e.key].id);
+		else if (selected && labelByKey(e.key)) highlight(labelByKey(e.key).id);
 		else if (selected && e.key === 'n') (e.preventDefault(), (sheetOpen = true), noteSignal++);
 		else if (selected && e.key === 'l') (e.preventDefault(), (sheetOpen = true), linkSignal++);
 		else if (selected && e.key === 'y') copy();
@@ -128,7 +129,7 @@
 
 <div class="page">
 	<div class="read-col" bind:this={scroller}>
-		<article class="reader">
+		<article class="reader" style="--read-size:{(session.me?.prefs?.reading?.size ?? 19) - 1}px; --read-leading:{session.me?.prefs?.reading?.leading ?? 1.7}; --read-width:{session.me?.prefs?.reading?.width ?? 720}px">
 			<div class="kicker mono">
 				<a href="/library?c={doc.collection_id}">{KIND_LABEL[doc.kind]}</a>
 				{#if doc.date_label}<span aria-hidden="true">·</span><span>{doc.date_label.toUpperCase()}</span>{/if}
@@ -147,18 +148,18 @@
 				<a href={splitHref}>split view <span class="key">s</span></a>
 				<a href={doc.source_url} target="_blank" rel="noopener noreferrer">original ↗</a>
 			</div>
-			<p class="hint mono">select a paragraph · 1–4 highlight · n note · l link to a verse</p>
+			<p class="hint mono">select a paragraph · 1–9 highlight · n note · l link to a verse</p>
 
 			<div class="paras">
 				{#each paras as p (p.id)}
-					{@const hl = p.highlight ? byId[p.highlight] : null}
+					{@const hl = p.highlight ? labelById(p.highlight) : null}
 					{#if p.kind === 'h2' || p.kind === 'h3'}
 						<svelte:element this={p.kind} class="sec">{p.text}</svelte:element>
 					{:else}
 						<div class="prow" class:selected={sel === p.position} bind:this={els[p.position]} id="p{p.position}">
 							<button class="para k-{p.kind}" aria-pressed={sel === p.position} onclick={(e) => { if (/** @type {HTMLElement} */ (e.target).closest('.badges')) { select(p.position, false); sheetOpen = true; } else select(p.position); }}>
 								<span class="num mono">{p.position}</span>
-								<span class="text"><span class="mark" class:hl={!!hl} style={hl ? `--c:${hl.color}` : ''}>{p.text}</span></span>
+								<span class="text"><span class="mark" class:hl={!!hl} style={hl ? `--c:${paint(hl.color)}` : ''} title={hl?.name}>{p.text}</span></span>
 								{#if p.notes || p.links}
 									<span class="badges">
 										{#if p.links}<span class="badge link mono">{p.links} {p.links === 1 ? 'link' : 'links'}</span>{/if}
@@ -168,8 +169,8 @@
 							</button>
 							{#if sel === p.position}
 								<div class="tools" role="toolbar" aria-label="Mark up paragraph {p.position}">
-									{#each HIGHLIGHTS as h}
-										<button class="tool" class:on={p.highlight === h.id} style="--c:{h.color}" aria-pressed={p.highlight === h.id} onclick={() => highlight(h.id)}><span class="sw" aria-hidden="true"></span>{h.label}<span class="mono key">{h.key}</span></button>
+									{#each labels.list as h (h.id)}
+										<button class="tool" class:on={p.highlight === h.id} style="--c:{paint(h.color)}" aria-pressed={p.highlight === h.id} onclick={() => highlight(h.id)}><span class="sw" aria-hidden="true"></span>{h.name}{#if h.key}<span class="mono key">{h.key}</span>{/if}</button>
 									{/each}
 									<span class="sep" aria-hidden="true"></span>
 									<button class="tool" onclick={() => ((sheetOpen = true), noteSignal++)}>Note<span class="mono key">n</span></button>
@@ -202,7 +203,7 @@
 <style>
 	.page { display: flex; height: 100%; min-height: 0; }
 	.read-col { flex: 1; min-width: 0; overflow-y: auto; }
-	.reader { max-width: 720px; margin: 0 auto; padding: 36px 28px 80px; }
+	.reader { max-width: var(--read-width, 720px); margin: 0 auto; padding: 36px 28px 80px; }
 	.kicker { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; letter-spacing: 0.14em; color: var(--hl-question); }
 	.kicker a { color: inherit; text-decoration: none; }
 	h1 { margin: 10px 0 8px; font-family: var(--font-scripture); font-weight: 600; font-size: 36px; line-height: 1.2; letter-spacing: -0.01em; }
@@ -226,7 +227,7 @@
 	.para:focus-visible { outline: 2px solid var(--accent); }
 	.num { flex: 0 0 28px; font-size: 11px; padding-top: 6px; color: var(--text-faint); }
 	.selected .num { color: var(--hl-question); }
-	.text { flex: 1; font-family: var(--font-scripture); font-size: 18px; line-height: 1.7; color: var(--text); }
+	.text { flex: 1; font-family: var(--font-scripture); font-size: var(--read-size, 18px); line-height: var(--read-leading, 1.7); color: var(--text); }
 	.k-quote .text { color: var(--text-muted); font-style: italic; padding-left: 14px; border-left: 2px solid var(--border-strong); }
 	.k-li .text::before { content: '•'; color: var(--text-faint); margin-right: 10px; }
 	.mark.hl { background: color-mix(in srgb, var(--c) 16%, transparent); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--c) 60%, transparent); border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -249,7 +250,7 @@
 		.reader { padding: 24px 12px 64px; }
 		h1 { font-size: 28px; }
 		.para { gap: 10px; padding: 10px; }
-		.text { font-size: 17px; }
+		.text { font-size: calc(var(--read-size, 18px) - 1px); }
 		.tools { padding: 0 10px 12px; }
 		.tool { height: 40px; }
 		.sec { margin-left: 10px; }

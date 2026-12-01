@@ -68,6 +68,7 @@ def _me(conn, user_id: int, request: Request, th: str | None = None) -> dict:
     return {**person(conn, user_id), "role": u["role"], "household_id": u["household_id"],
             "household": u["household"], "groups": groups, "guide_seen": bool(u["guide_seen"]),
             "default_share": default_share(conn, user_id),
+            "prefs": _prefs(u["prefs"]),
             "two_factor": {"enabled": bool(u["totp_enabled"]),
                            "recovery_left": len(json.loads(u["totp_recovery"] or "[]")) if u["totp_enabled"] else 0},
             "journal": {"set_up": bool(u["journal_key_pw"]),
@@ -235,6 +236,53 @@ def logout(request: Request, response: Response, conn=Depends(get_conn)):
 @router.get("/me")
 def me(request: Request, s=Depends(current_session), conn=Depends(get_conn)):
     return _me(conn, s["user_id"], request, s["token_hash"])
+
+
+# --- personal settings (follow you to every device) ---------------------------------------
+SIDEBAR_ITEMS = {"h:study", "h:mine", "h:family", "plans", "scriptures", "library", "split", "notes", "journal",
+                 "graph", "feed", "search", "guide", "security"}
+
+
+class ReadingPrefs(BaseModel):
+    size: int = Field(19, ge=14, le=30)              # px, scripture text
+    leading: float = Field(1.7, ge=1.3, le=2.2)      # line spacing
+    width: int = Field(720, ge=520, le=1100)          # px, reading column
+
+
+class SidebarPrefs(BaseModel):
+    order: list[str] = Field(default_factory=list, max_length=40)
+    hidden: list[str] = Field(default_factory=list, max_length=40)
+    volumes: list[str] = Field(default_factory=list, max_length=20)          # scripture volume slugs, in order
+    hidden_volumes: list[str] = Field(default_factory=list, max_length=20)
+
+
+class PrefsIn(BaseModel):
+    reading: ReadingPrefs | None = None
+    sidebar: SidebarPrefs | None = None
+
+
+def _prefs(raw: str | None) -> dict:
+    try:
+        d = json.loads(raw) if raw else {}
+    except ValueError:
+        d = {}
+    return d if isinstance(d, dict) else {}
+
+
+@router.patch("/me/prefs")
+def update_prefs(body: PrefsIn, request: Request, s=Depends(current_session), conn=Depends(get_conn)):
+    row = conn.execute("SELECT prefs FROM users WHERE id = ?", (s["user_id"],)).fetchone()
+    prefs = _prefs(row["prefs"])
+    if body.reading is not None:
+        prefs["reading"] = body.reading.model_dump()
+    if body.sidebar is not None:
+        sb = body.sidebar
+        prefs["sidebar"] = {"order": [i for i in sb.order if i in SIDEBAR_ITEMS],
+                            "hidden": [i for i in sb.hidden if i in SIDEBAR_ITEMS and not i.startswith("h:")],
+                            "volumes": [v[:40] for v in sb.volumes], "hidden_volumes": [v[:40] for v in sb.hidden_volumes]}
+    with conn:
+        conn.execute("UPDATE users SET prefs = ? WHERE id = ?", (json.dumps(prefs), s["user_id"]))
+    return {"prefs": prefs}
 
 
 class DefaultShareIn(BaseModel):

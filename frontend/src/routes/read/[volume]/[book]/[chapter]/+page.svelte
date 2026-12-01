@@ -4,9 +4,12 @@
 	import { tick } from 'svelte';
 	import { api, chapterHref } from '#lib/api.js';
 	import { reader, rememberLast, refreshProgress } from '#lib/reader.svelte.js';
-	import { HIGHLIGHTS, byId, byKey } from '#lib/highlights.js';
+	import { labels, labelById, labelByKey, paint } from '#lib/highlights.svelte.js';
+	import { session } from '#lib/session.svelte.js';
 	import VersePanel from '#lib/components/VersePanel.svelte';
 	import SidePanel from '#lib/components/SidePanel.svelte';
+	import ReadingSettings from '#lib/components/ReadingSettings.svelte';
+	import { reading } from '#lib/prefs.svelte.js';
 	import { palette, registerCommands, pushRecent } from '#lib/commands.svelte.js';
 
 	let { data } = $props();
@@ -29,15 +32,42 @@
 	let linkSignal = $state(0);
 	let toast = $state('');
 
-	const selected = $derived(reader.verse ? ch.verses[reader.verse - 1] : null);
+	// Selection: reader.verse is the verse you're on; `anchor` (if set) is where a
+	// multi-verse selection started. The range is everything between the two.
+	let anchor = $state(/** @type {number|null} */ (null));
+	let extendMode = $state(false); // phones: "Select more", then tap the last verse
+	const range = $derived.by(() => {
+		if (!reader.verse) return null;
+		const a = anchor ?? reader.verse;
+		return { from: Math.min(a, reader.verse), to: Math.max(a, reader.verse) };
+	});
+	const selected = $derived(range ? ch.verses[range.from - 1] : null);
+	const selectedEnd = $derived(range ? ch.verses[range.to - 1] : null);
+	const multi = $derived(!!range && range.to > range.from);
+	const inRange = (n) => !!range && n >= range.from && n <= range.to;
+	const rangeLabel = $derived(range ? `${ch.book_title} ${ch.chapter}:${range.from}${multi ? `–${range.to}` : ''}` : '');
+	// the highlight shared by every selected verse, if they all have the same one
+	const rangeHighlight = $derived.by(() => {
+		if (!range) return null;
+		const first = ann[range.from]?.highlight ?? null;
+		for (let n = range.from; n <= range.to; n++) if ((ann[n]?.highlight ?? null) !== first) return null;
+		return first;
+	});
+
+	// reading settings (Account → Reading, or the Aa button)
+	const rd = $derived(reading());
+	let aaOpen = $state(false);
 
 	$effect(() => {
 		const c = ch;
 		reader.current = { volume: c.volume, book: c.book, book_title: c.book_title, chapter: c.chapter };
 		rememberLast(c.volume, c.book, c.chapter);
 		pushRecent({ label: `${c.book_title} ${c.chapter}`, href: chapterHref(c.volume, c.book, c.chapter) });
-		const m = page.url.hash.match(/^#v(\d+)$/);
-		reader.verse = m && Number(m[1]) <= c.verses.length ? Number(m[1]) : null;
+		const m = page.url.hash.match(/^#v(\d+)(?:-(\d+))?$/);
+		const last = c.verses.length;
+		reader.verse = m && Number(m[2] ?? m[1]) <= last ? Number(m[2] ?? m[1]) : null;
+		anchor = m && m[2] && Number(m[1]) <= last ? Number(m[1]) : null;
+		extendMode = false;
 		sheetOpen = false;
 		tick().then(() => {
 			if (reader.verse) scrollToVerse(reader.verse, 'center');
@@ -79,19 +109,39 @@
 		verseEls[n - 1]?.scrollIntoView({ block, behavior: 'smooth' });
 	}
 
-	function select(n, toggle = true) {
-		reader.verse = toggle && reader.verse === n ? null : n;
-		if (!reader.verse) sheetOpen = false;
+	function syncHash() {
 		const url = new URL(page.url.href);
-		url.hash = reader.verse ? `v${reader.verse}` : '';
+		url.hash = range ? (multi ? `v${range.from}-${range.to}` : `v${range.from}`) : '';
 		replaceState(url, {});
 	}
 
-	// Clicking the "2 notes" / "1 link" badge opens the panel on that verse.
+	/** Select one verse (clicking the selected one again clears it). */
+	function select(n, toggle = true) {
+		const same = !multi && reader.verse === n;
+		anchor = null;
+		extendMode = false;
+		reader.verse = toggle && same ? null : n;
+		if (!reader.verse) sheetOpen = false;
+		syncHash();
+	}
+
+	/** Grow the selection to verse n, keeping where it started. */
+	function extendTo(n) {
+		if (!reader.verse) return select(n, false);
+		if (anchor === null) anchor = reader.verse;
+		reader.verse = n;
+		syncHash();
+	}
+
+	// Clicking the "2 notes" / "1 link" badge opens the panel on that verse;
+	// shift-click (or "Select more" on phones) extends the selection.
 	function onVerseClick(e, n) {
 		if (/** @type {HTMLElement} */ (e.target).closest('.badges')) {
 			select(n, false);
 			sheetOpen = true;
+		} else if ((e.shiftKey || extendMode) && reader.verse) {
+			extendTo(n);
+			extendMode = false;
 		} else select(n);
 	}
 
@@ -99,15 +149,14 @@
 		if (ref) goto(chapterHref(ref.volume, ref.book, ref.chapter));
 	}
 
-	async function highlight(color) {
-		if (!selected) return;
-		const n = reader.verse;
-		const current = ann[n]?.highlight ?? null;
-		const next = current === color ? null : color;
+	/** Highlight the whole selection with a label (again = remove it). */
+	async function highlight(labelId) {
+		if (!range) return;
+		const next = rangeHighlight === labelId ? null : labelId;
 		// update the screen right away, then save
-		ann[n] = { notes: 0, links: 0, ...ann[n], highlight: next };
+		for (let n = range.from; n <= range.to; n++) ann[n] = { notes: 0, links: 0, ...ann[n], highlight: next };
 		try {
-			await api.setHighlight(selected.id, selected.id, next);
+			await api.setHighlight(selected.id, selectedEnd.id, next);
 		} catch {
 			flash('couldn’t save highlight');
 			reloadAnnotations();
@@ -124,9 +173,11 @@
 	}
 
 	async function copyVerse() {
-		if (!selected) return;
+		if (!range) return;
 		const title = ch.book_title === 'Doctrine and Covenants' ? 'D&C' : ch.book_title;
-		const text = `“${selected.text}” — ${title} ${ch.chapter}:${selected.number}`;
+		const verses = ch.verses.slice(range.from - 1, range.to);
+		const body = multi ? verses.map((v) => `${v.number} ${v.text}`).join(' ') : selected.text;
+		const text = `“${body}” — ${title} ${ch.chapter}:${range.from}${multi ? `–${range.to}` : ''}`;
 		try {
 			await navigator.clipboard.writeText(text);
 			flash('copied');
@@ -138,19 +189,21 @@
 	// Palette commands for this page. "when" hides the verse ones until a verse is selected.
 	$effect(() =>
 		registerCommands([
-			...HIGHLIGHTS.map((h) => ({
+			...labels.list.map((h) => ({
 				id: `hl-${h.id}`,
-				title: `Highlight as ${h.label}`,
-				hint: `hl ${h.id}`,
+				title: `Highlight as ${h.name}`,
+				hint: `hl label`,
 				group: 'verse',
-				keys: h.key,
+				keys: h.key ?? undefined,
 				run: () => highlight(h.id),
 				when: () => !!selected
 			})),
-			{ id: 'hl-clear', title: 'Clear highlight', hint: 'hl remove', group: 'verse', run: clearHighlight, when: () => !!ann[reader.verse ?? 0]?.highlight },
-			{ id: 'note', title: 'Write a note on this verse', group: 'verse', keys: 'n', run: openNotes, when: () => !!selected },
-			{ id: 'link', title: 'Link this verse to another', group: 'verse', keys: 'l', run: openLinks, when: () => !!selected },
-			{ id: 'copy', title: 'Copy verse with reference', group: 'verse', keys: 'y', run: copyVerse, when: () => !!selected },
+			{ id: 'hl-clear', title: 'Clear highlight', hint: 'hl remove', group: 'verse', run: clearHighlight, when: () => !!rangeHighlight },
+			{ id: 'hl-edit', title: 'Edit my highlight labels', hint: 'colors names highlight settings', group: 'verse', run: () => goto('/account#labels') },
+			{ id: 'note', title: 'Write a note on the selection', group: 'verse', keys: 'n', run: openNotes, when: () => !!selected },
+			{ id: 'link', title: 'Link the selection to another verse', group: 'verse', keys: 'l', run: openLinks, when: () => !!selected },
+			{ id: 'copy', title: 'Copy with reference', group: 'verse', keys: 'y', run: copyVerse, when: () => !!selected },
+			{ id: 'select-more', title: 'Select more verses', hint: 'range multiple extend shift', group: 'verse', run: () => (extendMode = true), when: () => !!selected },
 			{ id: 'mark-read', title: 'Mark chapter as read', hint: 'done finished', group: 'verse', keys: 'm', run: toggleRead },
 			{ id: 'split', title: 'Open this chapter in split view', group: 'go', run: () => goto(`/split?ref=${encodeURIComponent(ch.book_title + ' ' + ch.chapter)}`) },
 			{ id: 'next-ch', title: `Next chapter${ch.next ? ` (${ch.next.book_title} ${ch.next.chapter})` : ''}`, group: 'go', keys: ']', run: () => go(ch.next), when: () => !!ch.next },
@@ -159,8 +212,7 @@
 	);
 
 	async function clearHighlight() {
-		const cur = ann[reader.verse ?? 0]?.highlight;
-		if (cur) await highlight(cur);
+		if (rangeHighlight) await highlight(rangeHighlight);
 	}
 
 	function flash(msg) {
@@ -175,22 +227,25 @@
 		if (Date.now() - palette.gAt < 800 || e.key === 'g') return; // part of a g-shortcut
 		if (t.closest('input, textarea, select, [contenteditable="true"]')) return;
 		const last = ch.verses.length;
-		if (e.key === 'j' || e.key === 'ArrowDown') {
+		if (e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown') {
 			e.preventDefault();
-			select(Math.min((reader.verse ?? 0) + 1, last), false);
+			const n = Math.min((reader.verse ?? 0) + 1, last);
+			e.shiftKey ? extendTo(n) : select(n, false);
 			scrollToVerse(reader.verse);
-		} else if (e.key === 'k' || e.key === 'ArrowUp') {
+		} else if (e.key === 'k' || e.key === 'K' || e.key === 'ArrowUp') {
 			e.preventDefault();
-			select(Math.max((reader.verse ?? 2) - 1, 1), false);
+			const n = Math.max((reader.verse ?? 2) - 1, 1);
+			e.shiftKey ? extendTo(n) : select(n, false);
 			scrollToVerse(reader.verse);
 		} else if (e.key === ']') {
 			go(ch.next);
 		} else if (e.key === '[') {
 			go(ch.prev);
 		} else if (e.key === 'Escape' && reader.verse) {
-			select(reader.verse);
-		} else if (selected && byKey[e.key]) {
-			highlight(byKey[e.key].id);
+			if (extendMode) extendMode = false;
+			else select(reader.verse);
+		} else if (selected && labelByKey(e.key)) {
+			highlight(labelByKey(e.key).id);
 		} else if (selected && e.key === 'n') {
 			e.preventDefault();
 			openNotes();
@@ -210,7 +265,7 @@
 
 <div class="page">
 	<div class="read-col" bind:this={scroller}>
-		<article class="reader">
+		<article class="reader" style="--read-size:{rd.size}px; --read-leading:{rd.leading}; --read-width:{rd.width}px">
 			<div class="head">
 				<button class="nav" aria-label={ch.prev ? `Previous: ${ch.prev.book_title} ${ch.prev.chapter}` : 'No previous chapter'} disabled={!ch.prev} onclick={() => go(ch.prev)}>‹</button>
 				<div class="titles">
@@ -219,17 +274,28 @@
 				</div>
 				<button class="nav" aria-label={ch.next ? `Next: ${ch.next.book_title} ${ch.next.chapter}` : 'No next chapter'} disabled={!ch.next} onclick={() => go(ch.next)}>›</button>
 			</div>
-			<p class="hint mono">select a verse · 1–4 highlight · n note · l link</p>
+			<div class="aa-wrap">
+				<button class="aa" aria-label="Reading settings: text size and spacing" aria-expanded={aaOpen} onclick={() => (aaOpen = !aaOpen)}>Aa</button>
+				{#if aaOpen}
+					<div class="aa-pop" role="dialog" aria-label="Reading settings">
+						<ReadingSettings compact />
+						<button class="aa-done mono" onclick={() => (aaOpen = false)}>done</button>
+					</div>
+				{/if}
+			</div>
+			<p class="hint mono">select a verse · shift-click for several · 1–{Math.min(labels.list.length, 9) || 9} highlight · n note · l link</p>
 
 			<ol class="verses">
 				{#each ch.verses as v, i (v.id)}
 					{@const a = ann[v.number]}
-					{@const hl = a?.highlight ? byId[a.highlight] : null}
-					{@const isSel = reader.verse === v.number}
-					<li bind:this={verseEls[i]} id="v{v.number}" class="vrow" class:selected={isSel}>
+					{@const hl = a?.highlight ? labelById(a.highlight) : null}
+					{@const isSel = inRange(v.number)}
+					{@const isLast = isSel && v.number === range?.to}
+					<li bind:this={verseEls[i]} id="v{v.number}" class="vrow" class:selected={isSel} class:multi={isSel && multi}
+						class:first={isSel && v.number === range?.from} class:last={isLast}>
 						<button class="verse" aria-pressed={isSel} onclick={(e) => onVerseClick(e, v.number)}>
 							<span class="num mono">{v.number}</span>
-							<span class="text"><span class="mark" class:hl={!!hl} style={hl ? `--c:${hl.color}` : ''}>{v.text}</span></span>
+							<span class="text"><span class="mark" class:hl={!!hl} style={hl ? `--c:${paint(hl.color)}` : ''} title={hl?.name}>{v.text}</span></span>
 							{#if a?.notes || a?.links}
 								<span class="badges">
 									{#if a.links}<span class="badge link mono">{a.links} {a.links === 1 ? 'link' : 'links'}</span>{/if}
@@ -238,17 +304,22 @@
 							{/if}
 						</button>
 
-						{#if isSel}
-							<div class="tools" role="toolbar" aria-label="Mark up {ch.book_title} {ch.chapter}:{v.number}">
-								{#each HIGHLIGHTS as h}
-									<button class="tool" class:on={a?.highlight === h.id} style="--c:{h.color}" aria-pressed={a?.highlight === h.id} onclick={() => highlight(h.id)}>
-										<span class="sw" aria-hidden="true"></span>{h.label}<span class="mono key">{h.key}</span>
+						{#if isLast}
+							<div class="tools" role="toolbar" aria-label="Mark up {rangeLabel}">
+								{#if multi}<span class="rangelbl mono">{rangeLabel} · {range.to - range.from + 1} verses</span>{/if}
+								{#each labels.list as h (h.id)}
+									<button class="tool" class:on={rangeHighlight === h.id} style="--c:{paint(h.color)}" aria-pressed={rangeHighlight === h.id} onclick={() => highlight(h.id)}>
+										<span class="sw" aria-hidden="true"></span>{h.name}{#if h.key}<span class="mono key">{h.key}</span>{/if}
 									</button>
 								{/each}
+								<a class="tool edit mono" href="/account#labels" title="Edit my highlight labels" aria-label="Edit my highlight labels">✎</a>
 								<span class="sep" aria-hidden="true"></span>
 								<button class="tool" onclick={openNotes}>Note<span class="mono key">n</span></button>
 								<button class="tool" onclick={openLinks}>Link<span class="mono key">l</span></button>
 								<button class="tool" onclick={copyVerse}>Copy<span class="mono key">y</span></button>
+								<button class="tool" class:on={extendMode} style="--c:var(--accent)" aria-pressed={extendMode} onclick={() => (extendMode = !extendMode)}>
+									{extendMode ? 'Tap the last verse…' : 'Select more'}<span class="mono key">⇧</span>
+								</button>
 							</div>
 						{/if}
 					</li>
@@ -277,8 +348,8 @@
 
 	<SidePanel open={sheetOpen && !!selected} onclose={() => (sheetOpen = false)} label="Verse details">
 		{#if selected}
-			{#key selected.id}
-				<VersePanel verseId={selected.id} {noteSignal} {linkSignal} onchanged={reloadAnnotations} onclose={() => (sheetOpen = false)} />
+			{#key `${selected.id}-${selectedEnd.id}`}
+				<VersePanel verseId={selected.id} endVerseId={selectedEnd.id} {noteSignal} {linkSignal} onchanged={reloadAnnotations} onclose={() => (sheetOpen = false)} />
 			{/key}
 		{/if}
 	</SidePanel>
@@ -290,7 +361,7 @@
 	.page { display: flex; height: 100%; min-height: 0; }
 	.read-col { flex: 1; min-width: 0; overflow-y: auto; }
 
-	.reader { max-width: 720px; margin: 0 auto; padding: 36px 28px 80px; }
+	.reader { max-width: var(--read-width, 720px); margin: 0 auto; padding: 36px 28px 80px; }
 	.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 	.titles { text-align: center; }
 	.kicker { font-size: 12px; letter-spacing: 0.16em; color: var(--accent); }
@@ -301,11 +372,23 @@
 	}
 	.nav:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); }
 	.nav:disabled { opacity: 0.35; cursor: default; }
+	.aa-wrap { position: relative; display: flex; justify-content: flex-end; margin-top: -8px; }
+	.aa { height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 15px; background: transparent; color: var(--text-faint); font: 600 13px var(--font-scripture); cursor: pointer; }
+	.aa:hover, .aa[aria-expanded='true'] { color: var(--text); border-color: var(--border-strong); }
+	.aa-pop { position: absolute; right: 0; top: 36px; z-index: 30; width: min(320px, 86vw); padding: 14px; background: var(--bg-raised); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 12px 32px #0009; }
+	.aa-done { margin-top: 8px; border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; float: right; }
 	.hint { text-align: center; color: var(--text-faint); font-size: 12px; margin: 10px 0 24px; }
 
 	.verses { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 	.vrow { border-radius: 8px; scroll-margin: 80px; }
 	.vrow.selected { background: #11171c; outline: 1px solid var(--accent-line); }
+	/* a multi-verse selection reads as one block */
+	.vrow.multi { border-radius: 0; }
+	.vrow.multi.first { border-radius: 8px 8px 0 0; }
+	.vrow.multi.last { border-radius: 0 0 8px 8px; }
+	.vrow.multi.first.last { border-radius: 8px; }
+	.rangelbl { flex-basis: 100%; font-size: 11px; color: var(--accent); margin-bottom: 2px; }
+	.tool.edit { text-decoration: none; justify-content: center; min-width: 34px; color: var(--text-faint); }
 	.verse {
 		all: unset; box-sizing: border-box; width: 100%;
 		display: flex; gap: 16px; padding: 12px 16px; border-radius: 8px; cursor: pointer;
@@ -314,7 +397,7 @@
 	.verse:focus-visible { outline: 2px solid var(--accent); }
 	.num { flex: 0 0 28px; font-size: 13px; font-weight: 600; padding-top: 5px; color: var(--text-faint); }
 	.selected .num { color: var(--accent); }
-	.text { flex: 1; font-family: var(--font-scripture); font-size: 19px; line-height: 1.7; color: var(--text); }
+	.text { flex: 1; font-family: var(--font-scripture); font-size: var(--read-size, 19px); line-height: var(--read-leading, 1.7); color: var(--text); }
 	.mark.hl {
 		background: color-mix(in srgb, var(--c) 16%, transparent);
 		box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--c) 60%, transparent);
@@ -362,7 +445,7 @@
 		.reader { padding: 24px 12px 64px; }
 		h1 { font-size: 30px; }
 		.verse { gap: 12px; padding: 10px; }
-		.text { font-size: 17px; }
+		.text { font-size: calc(var(--read-size, 19px) - 2px); }
 		.tools { padding: 0 10px 12px 10px; }
 		.tool { height: 40px; }
 	}

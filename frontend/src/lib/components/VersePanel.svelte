@@ -2,17 +2,18 @@
 	import { untrack } from 'svelte';
 	import { api, refHref, paraHref } from '#lib/api.js';
 	import GraphView from './GraphView.svelte';
-	import { byId } from '#lib/highlights.js';
+	import { labelById, paint } from '#lib/highlights.svelte.js';
 	import NoteCard from './NoteCard.svelte';
 	import NoteEditor from './NoteEditor.svelte';
 
 	/**
 	 * @type {{
-	 *   verseId: number, noteSignal?: number, linkSignal?: number,
+	 *   verseId: number, endVerseId?: number, noteSignal?: number, linkSignal?: number,
 	 *   onchanged?: () => void, onclose?: () => void
 	 * }}
 	 */
-	let { verseId, noteSignal = 0, linkSignal = 0, onchanged, onclose } = $props();
+	let { verseId, endVerseId = undefined, noteSignal = 0, linkSignal = 0, onchanged, onclose } = $props();
+	const lastId = $derived(endVerseId ?? verseId);
 
 	let details = $state(/** @type {any} */ (null));
 	let tab = $state(/** @type {'notes'|'links'|'graph'} */ ('notes'));
@@ -23,7 +24,7 @@
 		const id = verseId;
 		reloadKey;
 		error = '';
-		api.verse(id).then(
+		api.verse(id, lastId).then(
 			(d) => {
 				if (id === verseId) details = d;
 			},
@@ -59,7 +60,7 @@
 	});
 
 	async function addNote(html, share) {
-		await api.createNote(html, verseId, verseId, share);
+		await api.createNote(html, verseId, lastId, share);
 		changed();
 	}
 
@@ -94,7 +95,7 @@
 		e.preventDefault();
 		linkError = '';
 		try {
-			await api.createLink(verseId, verseId, target, label);
+			await api.createLink(verseId, lastId, target, label);
 			target = '';
 			preview = null;
 			changed();
@@ -116,9 +117,9 @@
 	<header class="head">
 		<div class="title-row">
 			<h2 class="mono">{details?.ref.label ?? '…'}</h2>
-			{#if details?.highlight}
-				<span class="hl mono" style="--c:{byId[details.highlight].color}">
-					<span class="sw" aria-hidden="true"></span>{byId[details.highlight].label.toLowerCase()}
+			{#if details?.highlight && labelById(details.highlight)}
+				<span class="hl mono" style="--c:{paint(labelById(details.highlight).color)}">
+					<span class="sw" aria-hidden="true"></span>{labelById(details.highlight).name.toLowerCase()}
 				</span>
 			{/if}
 			<span class="grow"></span>

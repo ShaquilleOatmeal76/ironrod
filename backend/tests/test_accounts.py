@@ -305,3 +305,17 @@ def test_multi_audience_sharing_and_defaults(family):
     # the feed follows the same rules
     feed_g = [i["note"]["id"] for i in g.get("/api/feed").json()["items"] if i["verb"] == "note"]
     assert ev["id"] in feed_g and priv["id"] not in feed_g
+
+
+def test_personal_prefs(family):
+    k = family["kade"]
+    assert k.get("/api/me").json()["prefs"] == {}
+    r = k.patch("/api/me/prefs", json={"reading": {"size": 22, "leading": 1.9, "width": 800}}).json()
+    assert r["prefs"]["reading"] == {"size": 22, "leading": 1.9, "width": 800}
+    assert k.patch("/api/me/prefs", json={"reading": {"size": 99}}).status_code == 422
+    r = k.patch("/api/me/prefs", json={"sidebar": {"order": ["h:mine", "notes", "h:study", "plans", "evil"],
+                                                    "hidden": ["graph", "h:mine", "nope"], "volumes": ["bofm", "ot"]}}).json()
+    assert r["prefs"]["sidebar"]["order"] == ["h:mine", "notes", "h:study", "plans"]
+    assert r["prefs"]["sidebar"]["hidden"] == ["graph"]
+    me = k.get("/api/me").json()["prefs"]
+    assert me["reading"]["size"] == 22 and me["sidebar"]["volumes"] == ["bofm", "ot"]

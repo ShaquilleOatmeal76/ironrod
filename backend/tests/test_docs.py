@@ -199,7 +199,8 @@ def test_para_markup_links_and_search(imported):
     assert link["verse"]["label"] == "Alma 32:21"
 
     d = imported.get(f"/api/paras/{para}").json()
-    assert d["highlight"] == "doctrine" and len(d["notes"]) == 1 and d["links"][0]["other"]["label"] == "Alma 32:21"
+    doctrine = next(lab["id"] for lab in imported.get("/api/highlight-labels").json()["labels"] if lab["name"] == "Doctrine")
+    assert d["highlight"] == doctrine and len(d["notes"]) == 1 and d["links"][0]["other"]["label"] == "Alma 32:21"
     doc2 = imported.get(f"/api/docs/{doc['id']}").json()
     assert doc2["paras"][0]["links"] == 1 and doc2["paras"][0]["notes"] == 1
 

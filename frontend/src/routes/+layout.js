@@ -1,6 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { api } from '#lib/api.js';
 import { session } from '#lib/session.svelte.js';
+import { loadLabels } from '#lib/highlights.svelte.js';
 
 // Single-page app: everything renders in the browser.
 export const ssr = false;
@@ -29,5 +30,6 @@ export async function load({ fetch, url, untrack }) {
 	if (!status.me.guide_seen && path !== '/guide' && !path.startsWith('/join/')) redirect(307, '/guide?welcome');
 
 	session.me = status.me;
+	loadLabels();
 	return { public: path.startsWith('/join/'), volumes: await api.volumes(fetch) };
 }

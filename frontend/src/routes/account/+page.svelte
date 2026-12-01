@@ -6,6 +6,8 @@
 	import TwoFactorPanel from '#lib/components/TwoFactorPanel.svelte';
 	import DevicesPanel from '#lib/components/DevicesPanel.svelte';
 	import SharePicker from '#lib/components/SharePicker.svelte';
+	import LabelsPanel from '#lib/components/LabelsPanel.svelte';
+	import ReadingSettings from '#lib/components/ReadingSettings.svelte';
 
 	$effect(() => {
 		reader.current = null;
@@ -91,6 +93,14 @@
 			<button class="btn" type="submit" disabled={!name.trim() || name.trim() === session.me?.name}>Save</button>
 		</form>
 		{#if nameMsg}<p class="ok">{nameMsg}</p>{/if}
+	</section>
+
+	<LabelsPanel />
+
+	<section class="panel" id="reading">
+		<h2>Reading</h2>
+		<p class="help">How scripture and talks look when you read. Saved to your account, so it's the same on every device.</p>
+		<ReadingSettings />
 	</section>
 
 	<section class="panel">

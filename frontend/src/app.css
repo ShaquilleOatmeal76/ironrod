@@ -17,7 +17,21 @@
 	--accent-dim: #0f2a28;
 	--accent-line: #234b47;
 
-	/* highlight meanings (phase 2) */
+	/* highlight label palette: each person picks names; these are the colors */
+	--pal-amber: #f5b454;
+	--pal-teal: #5eead4;
+	--pal-blue: #7da2ff;
+	--pal-purple: #c89bff;
+	--pal-red: #f87171;
+	--pal-green: #86efac;
+	--pal-pink: #f472b6;
+	--pal-sky: #7dd3fc;
+	--pal-lime: #d9f99d;
+	--pal-orange: #fb923c;
+	--pal-slate: #a5b1c2;
+	--pal-brown: #c9a27e;
+
+	/* accent colors reused around the app (named after the original highlight meanings) */
 	--hl-promise: #f5b454;
 	--hl-christ: #5eead4;
 	--hl-doctrine: #7da2ff;

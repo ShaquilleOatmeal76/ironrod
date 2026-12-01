@@ -61,6 +61,12 @@ export const api = {
 	adminResetTwoFactor: (id) => request(fetch, `/admin/users/${id}/reset-2fa`, { method: 'POST', body: {} }),
 	securityLog: (params = {}) => get(fetch, `/admin/security-log?${qs(params)}`),
 	mySecurityLog: () => get(fetch, '/me/security-log'),
+	highlightLabels: () => get(fetch, '/highlight-labels'),
+	addLabel: (name, color) => request(fetch, '/highlight-labels', { method: 'POST', body: { name, color } }),
+	editLabel: (id, body) => request(fetch, `/highlight-labels/${id}`, { method: 'PATCH', body }),
+	orderLabels: (ids) => request(fetch, '/highlight-labels/order', { method: 'PUT', body: { ids } }),
+	deleteLabel: (id, moveTo = null) => request(fetch, `/highlight-labels/${id}${moveTo ? `?move_to=${moveTo}` : ''}`, { method: 'DELETE' }),
+	savePrefs: (prefs) => request(fetch, '/me/prefs', { method: 'PATCH', body: prefs }),
 	markGuideSeen: () => request(fetch, '/me/guide-seen', { method: 'POST', body: {} }),
 	updateProfile: (display_name) => request(fetch, '/me', { method: 'PATCH', body: { display_name } }),
 	changePassword: (current, next) => request(fetch, '/me/password', { method: 'POST', body: { current, new: next } }),
@@ -107,9 +113,9 @@ export const api = {
 
 	// markup
 	annotations: (volume, book, chapter, f = fetch) => get(f, `/annotations/${volume}/${book}/${chapter}`),
-	verse: (id) => get(fetch, `/verses/${id}`),
-	setHighlight: (start, end, color) =>
-		request(fetch, '/highlights', { method: 'PUT', body: { start_verse_id: start, end_verse_id: end, color } }),
+	verse: (id, end = null) => get(fetch, `/verses/${id}${end && end !== id ? `?end=${end}` : ''}`),
+	setHighlight: (start, end, label_id) =>
+		request(fetch, '/highlights', { method: 'PUT', body: { start_verse_id: start, end_verse_id: end, label_id } }),
 
 	notes: (params = {}) => get(fetch, `/notes?${qs(params)}`),
 	createNote: (body_html, start = null, end = null, sharing = {}) =>
@@ -132,7 +138,7 @@ export const api = {
 	doc: (id, f = fetch) => get(f, `/docs/${id}`),
 	deleteDoc: (id) => request(fetch, `/docs/${id}`, { method: 'DELETE' }),
 	para: (id) => get(fetch, `/paras/${id}`),
-	setParaHighlight: (para_id, color) => request(fetch, '/para-highlights', { method: 'PUT', body: { para_id, color } }),
+	setParaHighlight: (para_id, label_id) => request(fetch, '/para-highlights', { method: 'PUT', body: { para_id, label_id } }),
 	createParaNote: (body_html, para_id, sharing = {}) => request(fetch, '/notes', { method: 'POST', body: { body_html, para_id, ...sharing } }),
 	createParaLink: (para_id, { to = null, start = null, end = null, label = 'related' }) =>
 		request(fetch, '/para-links', { method: 'POST', body: { para_id, to, start_verse_id: start, end_verse_id: end, label } }),

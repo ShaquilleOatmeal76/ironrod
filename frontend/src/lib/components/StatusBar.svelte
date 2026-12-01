@@ -32,7 +32,7 @@
 		{#if progress.streak}<span class="seg">streak {progress.streak}d</span>{/if}
 	{/if}
 	<span class="grow"></span>
-	<span class="seg keys">⌘K palette · j/k verse · 1–4 highlight · n note · ? keys</span>
+	<span class="seg keys">⌘K palette · j/k verse · 1–9 highlight · n note · ? keys</span>
 	<span class="seg sync" class:offline={!reader.online}>
 		● {reader.online ? 'connected' : 'offline'}
 	</span>

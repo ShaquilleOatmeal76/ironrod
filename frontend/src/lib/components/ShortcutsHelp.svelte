@@ -25,6 +25,7 @@
 			title: 'Reading',
 			keys: [
 				['j  /  ↓', 'next verse'],
+				['⇧j  /  ⇧k', 'select more verses (or shift-click)'],
 				['k  /  ↑', 'previous verse'],
 				[']  /  [', 'next / previous chapter (or talk)'],
 				['m', 'mark chapter as read'],
@@ -35,10 +36,7 @@
 		{
 			title: 'Selected verse',
 			keys: [
-				['1', 'highlight: promise'],
-				['2', 'highlight: Christ'],
-				['3', 'highlight: doctrine'],
-				['4', 'highlight: question'],
+				['1 … 9', 'highlight with your labels (press again to remove)'],
 				['n', 'write a note'],
 				['l', 'link to another verse'],
 				['y', 'copy with reference']

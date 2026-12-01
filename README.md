@@ -131,8 +131,12 @@ A few ideas worth knowing:
 
 ## What's in it
 
-- **Reader** for the standard works, with meaning-based highlights, rich notes
-  (`@verse` references, `#tags`) and two-way links.
+- **Reader** for the standard works, with meaning-based highlights (each person
+  names and colors their own, up to 9, keys 1–9), rich notes (`@verse`
+  references, `#tags`) and two-way links. Select several verses (shift-click /
+  shift+j·k, or Select more on phones) to highlight, note or copy them together.
+- **Reading settings** (text size, line spacing, column width) and a
+  **customizable sidebar** (drag to reorder, hide items), saved per person.
 - **Talks & lessons:** import General Conference (any session since 1971),
   Come Follow Me (with each week's dates and reading) and BYU speeches from
   the Library page. Read, highlight and note them like scripture.
@@ -183,7 +187,9 @@ speech pages; if either site changes its markup, the parsers in
 | GET | `/api/refs/suggest?q=` | autocomplete for `@` references |
 | GET | `/api/annotations/{volume}/{book}/{chapter}` | per-verse highlight + note/link counts |
 | GET | `/api/verses/{id}` | one verse: highlight, notes, links |
-| PUT | `/api/highlights` | set or clear a highlight |
+| PUT | `/api/highlights` | highlight a verse range with one of your labels (or clear it) |
+| GET/POST · PATCH/DELETE · PUT | `/api/highlight-labels` · `/api/highlight-labels/{id}` · `/api/highlight-labels/order` | your highlight labels |
+| PATCH | `/api/me/prefs` | reading settings, sidebar layout |
 | GET/POST | `/api/notes` | search/filter notes · create a note |
 | PATCH/DELETE | `/api/notes/{id}` | edit · delete |
 | GET | `/api/tags` | tags with counts |
@@ -228,7 +234,8 @@ Press `?` in the app for the full list.
 | `j` / `k` (or ↓ / ↑) | next / previous verse |
 | `]` / `[` | next / previous chapter |
 | `esc` | clear selection |
-| `1` `2` `3` `4` | highlight: promise · Christ · doctrine · question (press again to clear) |
+| `1` … `9` | highlight with your labels (press again to clear) |
+| `⇧j` / `⇧k` or shift-click | select several verses |
 | `n` | write a note on the selected verse |
 | `l` | link the selected verse to another |
 | `y` | copy the verse with its reference |

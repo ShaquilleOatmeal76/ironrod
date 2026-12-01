@@ -37,15 +37,69 @@ def test_suggest_books(client):
 
 
 def test_highlight_toggle(client):
+    labels = client.get("/api/highlight-labels").json()["labels"]
+    by = {lab["name"]: lab for lab in labels}
+    assert [lab["name"] for lab in labels][:4] == ["Promise", "Christ", "Doctrine", "Question"] and len(labels) == 8
+    assert [lab["key"] for lab in labels] == list("12345678")
     v = vid(client, "Alma 32:21")
-    assert client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "color": "promise"}).status_code == 200
+    assert client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v,
+                                               "label_id": by["Promise"]["id"]}).status_code == 200
     ann = client.get("/api/annotations/bofm/alma/32").json()
-    assert ann["21"]["highlight"] == "promise"
+    assert ann["21"]["highlight"] == by["Promise"]["id"]
+    # older app versions still send a color name
     client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "color": "christ"})
-    assert client.get(f"/api/verses/{v}").json()["highlight"] == "christ"
-    client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "color": None})
+    assert client.get(f"/api/verses/{v}").json()["highlight"] == by["Christ"]["id"]
+    client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "label_id": None})
     assert client.get(f"/api/verses/{v}").json()["highlight"] is None
     assert client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "color": "red"}).status_code == 422
+    assert client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "label_id": 999999}).status_code == 422
+
+
+def test_highlight_ranges_trim_instead_of_wipe(client):
+    labs = {lab["name"]: lab["id"] for lab in client.get("/api/highlight-labels").json()["labels"]}
+    a, e = vid(client, "Alma 32:26"), vid(client, "Alma 32:30")
+    client.put("/api/highlights", json={"start_verse_id": a, "end_verse_id": e, "label_id": labs["Doctrine"]})
+    mid = vid(client, "Alma 32:28")
+    client.put("/api/highlights", json={"start_verse_id": mid, "end_verse_id": mid, "label_id": labs["Favorite"]})
+    ann = client.get("/api/annotations/bofm/alma/32").json()
+    assert [ann[str(n)]["highlight"] for n in range(26, 31)] == [labs["Doctrine"]] * 2 + [labs["Favorite"]] + [labs["Doctrine"]] * 2
+    client.put("/api/highlights", json={"start_verse_id": mid, "end_verse_id": mid, "label_id": None})
+    ann = client.get("/api/annotations/bofm/alma/32").json()
+    assert ann.get("28", {}).get("highlight") is None and ann["27"]["highlight"] == labs["Doctrine"]
+    # a range detail lists the range
+    assert client.get(f"/api/verses/{a}", params={"end": e}).json()["ref"]["label"] == "Alma 32:26–30"
+
+
+def test_manage_labels(client):
+    data = client.get("/api/highlight-labels").json()
+    assert "amber" in data["palette"] and data["max"] == 9
+    labs = data["labels"]
+    # add a ninth, then a tenth is refused
+    labs = client.post("/api/highlight-labels", json={"name": "Temple", "color": "brown"}).json()["labels"]
+    assert labs[-1]["name"] == "Temple" and labs[-1]["key"] == "9"
+    assert client.post("/api/highlight-labels", json={"name": "Too many", "color": "lime"}).status_code == 422
+    assert client.post("/api/highlight-labels", json={"name": "x", "color": "neon"}).status_code == 422
+    # rename + recolor keeps highlights pointing at it
+    temple = labs[-1]["id"]
+    v = vid(client, "D&C 109:1")
+    client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "label_id": temple})
+    labs = client.patch(f"/api/highlight-labels/{temple}", json={"name": "House of the Lord", "color": "lime"}).json()["labels"]
+    t = next(lab for lab in labs if lab["id"] == temple)
+    assert t["name"] == "House of the Lord" and t["color"] == "lime" and t["count"] == 1
+    # reorder: keys follow the new order
+    order = [temple] + [lab["id"] for lab in labs if lab["id"] != temple]
+    labs = client.put("/api/highlight-labels/order", json={"ids": order}).json()["labels"]
+    assert labs[0]["id"] == temple and labs[0]["key"] == "1"
+    assert client.put("/api/highlight-labels/order", json={"ids": order[:3]}).status_code == 422
+    # delete, moving its highlights to another label
+    fav = next(lab["id"] for lab in labs if lab["name"] == "Favorite")
+    labs = client.delete(f"/api/highlight-labels/{temple}", params={"move_to": fav}).json()["labels"]
+    assert temple not in [lab["id"] for lab in labs] and len(labs) == 8
+    assert client.get(f"/api/verses/{v}").json()["highlight"] == fav
+    # delete without moving: its highlights go too
+    labs = client.delete(f"/api/highlight-labels/{fav}").json()["labels"]
+    assert client.get(f"/api/verses/{v}").json()["highlight"] is None
+    assert [lab["key"] for lab in labs] == list("1234567")
 
 
 def test_note_with_refs_and_tags(client):
