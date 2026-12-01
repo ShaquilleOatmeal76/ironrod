@@ -102,6 +102,17 @@
 		tempPw = { name: m.name, pw: r.temporary_password };
 	}
 
+	async function reset2fa(m) {
+		if (!confirm(`Turn off two-step sign-in for ${m.name}? Use this if they lost their phone and their recovery codes. They can sign in with just their password, then turn it back on.`)) return;
+		error = '';
+		try {
+			await api.adminResetTwoFactor(m.id);
+			await load();
+		} catch (e) {
+			error = e.message;
+		}
+	}
+
 	// ---- groups ----
 	let editing = $state(/** @type {any} */ (null)); // { id?, name, member_ids: Set }
 	function startGroup(g = null) {
@@ -177,6 +188,7 @@
 							<span class="nm">{m.name}{m.id === session.me?.id ? ' (you)' : ''}</span>
 							<span class="mono faint">@{m.username}</span>
 							{#if m.role === 'admin'}<span class="badge mono">admin</span>{/if}
+							{#if m.two_factor}<span class="badge mono" title="Two-step sign-in is on">2-step</span>{/if}
 							{#if !m.active}<span class="badge off mono">deactivated</span>{/if}
 							<span class="grow"></span>
 							{#if isAdmin() && m.id !== session.me?.id}
@@ -190,6 +202,7 @@
 										</label>
 										<button class="btn ghost sm" onclick={() => adminSet(m, { role: m.role === 'admin' ? 'member' : 'admin' })}>{m.role === 'admin' ? 'Remove admin' : 'Make admin'}</button>
 										<button class="btn ghost sm" onclick={() => resetPw(m)}>Reset password</button>
+										{#if m.two_factor}<button class="btn ghost sm" onclick={() => reset2fa(m)}>Turn off 2-step (lost phone)</button>{/if}
 										<button class="btn danger sm" onclick={() => adminSet(m, { active: !m.active })}>{m.active ? 'Deactivate' : 'Reactivate'}</button>
 									</div>
 								</details>

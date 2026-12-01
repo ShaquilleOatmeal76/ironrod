@@ -1,13 +1,13 @@
 """Accounts: first-run setup, sign in/out, invites, households, groups, admin."""
 
+import json
 import time
-from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app import security
+from app import netinfo, security, throttle
 from app.deps import SESSION_COOKIE, current_session, get_conn, get_user_id, require_admin
 from app.visibility import person
 
@@ -26,35 +26,28 @@ def _ts(d: datetime) -> str:
     return d.strftime("%Y-%m-%d %H:%M:%S")
 
 
-# --- sign-in throttling: 5 misses per username+address per 10 minutes ---------------
-_misses: dict[str, list[float]] = defaultdict(list)
-
-
-def _throttle_key(request: Request, username: str) -> str:
-    ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "?")
-    return f"{ip}|{username.lower()}"
-
-
-def _check_throttle(key: str):
-    recent = [t for t in _misses[key] if t > time.time() - 600]
-    _misses[key] = recent
-    if len(recent) >= 5:
-        raise HTTPException(429, "Too many tries. Wait a few minutes and try again.")
+TICKET_SECONDS = 300
+# Signed in with the right password, waiting for the two-factor code.
+# ticket hash -> {user_id, expires, tries, journal_key}
+_pending: dict[str, dict] = {}
 
 
 # --- sessions --------------------------------------------------------------------
-def _start_session(request: Request, response: Response, conn, user_id: int, password: str | None = None):
+def _start_session(request: Request, response: Response, conn, user_id: int, password: str | None = None,
+                   journal_key: bytes | None = None):
     token = security.new_token()
     th = security.token_hash(token)
     with conn:
-        conn.execute("INSERT INTO sessions (token_hash, user_id, expires_at, user_agent) VALUES (?, ?, ?, ?)",
+        conn.execute("INSERT INTO sessions (token_hash, user_id, expires_at, user_agent, ip, last_seen)"
+                     " VALUES (?, ?, ?, ?, ?, ?)",
                      (th, user_id, _ts(_now() + timedelta(days=SESSION_DAYS)),
-                      (request.headers.get("user-agent") or "")[:200]))
+                      (request.headers.get("user-agent") or "")[:200], netinfo.client_ip(request), _ts(_now())))
         conn.execute("DELETE FROM sessions WHERE expires_at < ?", (_ts(_now()),))
-    secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
     response.set_cookie(SESSION_COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True,
-                        samesite="lax", secure=secure, path="/")
-    if password:
+                        samesite="lax", secure=netinfo.is_https(request), path="/")
+    if journal_key:
+        request.app.state.journal_keys[th] = journal_key
+    elif password:
         _unlock_journal(request, conn, user_id, th, password)
 
 
@@ -74,6 +67,8 @@ def _me(conn, user_id: int, request: Request, th: str | None = None) -> dict:
         (user_id,))]
     return {**person(conn, user_id), "role": u["role"], "household_id": u["household_id"],
             "household": u["household"], "groups": groups, "guide_seen": bool(u["guide_seen"]),
+            "two_factor": {"enabled": bool(u["totp_enabled"]),
+                           "recovery_left": len(json.loads(u["totp_recovery"] or "[]")) if u["totp_enabled"] else 0},
             "journal": {"set_up": bool(u["journal_key_pw"]),
                         "unlocked": bool(th and th in request.app.state.journal_keys)}}
 
@@ -99,6 +94,9 @@ class SetupIn(BaseModel):
 @router.post("/auth/setup")
 def setup(body: SetupIn, request: Request, response: Response, conn=Depends(get_conn)):
     """First run only: make the existing user 1 (and all its data) the admin."""
+    if netinfo.via_tunnel(request):
+        # never let a stranger on the internet claim a fresh install
+        raise HTTPException(403, "Finish setting up Iron Rod from your home network or Tailscale first.")
     if conn.execute("SELECT COUNT(*) FROM users WHERE password_hash IS NOT NULL").fetchone()[0]:
         raise HTTPException(409, "Iron Rod is already set up. Sign in instead.")
     if problem := security.password_problem(body.password):
@@ -120,16 +118,82 @@ class LoginIn(BaseModel):
 
 @router.post("/auth/login")
 def login(body: LoginIn, request: Request, response: Response, conn=Depends(get_conn)):
-    key = _throttle_key(request, body.username)
-    _check_throttle(key)
-    row = conn.execute("SELECT id, password_hash, active FROM users WHERE username = ?",
-                       (body.username.strip().lower(),)).fetchone()
+    ip = netinfo.client_ip(request)
+    throttle.check_login(ip, body.username)
+    row = conn.execute("SELECT id, password_hash, active, totp_enabled, journal_salt, journal_key_pw"
+                       " FROM users WHERE username = ?", (body.username.strip().lower(),)).fetchone()
+    # verify_password still does the slow hash when the user doesn't exist, so
+    # timing doesn't reveal which usernames are real
     if not security.verify_password(body.password, row["password_hash"] if row else None) or not row["active"]:
-        _misses[key].append(time.time())
+        throttle.fail_login(ip, body.username)
         raise HTTPException(401, "Wrong username or password")
-    _misses.pop(key, None)
+    throttle.clear_login(ip, body.username)
+    if row["totp_enabled"]:
+        key = None
+        if row["journal_key_pw"]:
+            key = security.unwrap_with_password(body.password, row["journal_salt"], row["journal_key_pw"])
+        ticket = security.new_token()
+        _expire_pending()
+        _pending[security.token_hash(ticket)] = {"user_id": row["id"], "expires": time.time() + TICKET_SECONDS,
+                                                 "tries": 0, "journal_key": key}
+        return {"ok": False, "two_factor": True, "ticket": ticket}
     _start_session(request, response, conn, row["id"], body.password)
     return {"ok": True}
+
+
+def _expire_pending():
+    now = time.time()
+    for k in [k for k, v in _pending.items() if v["expires"] < now]:
+        _pending.pop(k, None)
+
+
+class SecondStepIn(BaseModel):
+    ticket: str = Field(max_length=128)
+    code: str = Field(max_length=32)
+
+
+@router.post("/auth/login/verify")
+def login_second_step(body: SecondStepIn, request: Request, response: Response, conn=Depends(get_conn)):
+    """Step two: the 6-digit code from the authenticator app, or a recovery code."""
+    _expire_pending()
+    th = security.token_hash(body.ticket)
+    p = _pending.get(th)
+    if not p:
+        raise HTTPException(401, "That took too long. Sign in again.")
+    who = [("code", str(p["user_id"]))]
+    throttle.check(who)
+    if not check_second_factor(conn, p["user_id"], body.code):
+        throttle.fail(who)
+        p["tries"] += 1
+        if p["tries"] >= 5:
+            _pending.pop(th, None)
+            raise HTTPException(401, "Too many wrong codes. Sign in again.")
+        raise HTTPException(401, "That code didn't work. Check your authenticator app and try again.")
+    _pending.pop(th, None)
+    throttle.clear(who)
+    _start_session(request, response, conn, p["user_id"], journal_key=p["journal_key"])
+    return {"ok": True}
+
+
+def check_second_factor(conn, user_id: int, code: str) -> bool:
+    """A current authenticator code (used once) or an unused recovery code (used up)."""
+    u = conn.execute("SELECT totp_secret, totp_last_step, totp_recovery FROM users WHERE id = ? AND totp_enabled = 1",
+                     (user_id,)).fetchone()
+    if not u:
+        return False
+    step = security.verify_totp(u["totp_secret"], code, u["totp_last_step"])
+    if step is not None:
+        with conn:
+            conn.execute("UPDATE users SET totp_last_step = ? WHERE id = ?", (step, user_id))
+        return True
+    hashes = json.loads(u["totp_recovery"] or "[]")
+    h = security.recovery_hash(code)
+    if h in hashes:
+        hashes.remove(h)
+        with conn:
+            conn.execute("UPDATE users SET totp_recovery = ? WHERE id = ?", (json.dumps(hashes), user_id))
+        return True
+    return False
 
 
 @router.post("/auth/logout")
@@ -197,8 +261,9 @@ def people(conn=Depends(get_conn), _=Depends(current_session)):
     """Everyone on this Iron Rod, grouped by household (for sharing groups)."""
     out = []
     for h in conn.execute("SELECT id, name FROM households ORDER BY id"):
-        members = [{**person(conn, u["id"]), "role": u["role"], "active": bool(u["active"])}
-                   for u in conn.execute("SELECT id, role, active FROM users WHERE household_id = ? AND password_hash IS NOT NULL"
+        members = [{**person(conn, u["id"]), "role": u["role"], "active": bool(u["active"]),
+                    "two_factor": bool(u["totp_enabled"])}
+                   for u in conn.execute("SELECT id, role, active, totp_enabled FROM users WHERE household_id = ? AND password_hash IS NOT NULL"
                                          " ORDER BY role = 'admin' DESC, display_name", (h["id"],))]
         out.append({"id": h["id"], "name": h["name"], "members": members})
     return out
@@ -332,6 +397,20 @@ def admin_reset_password(uid: int, conn=Depends(get_conn), admin=Depends(require
     if not n:
         raise HTTPException(404, "Person not found")
     return {"temporary_password": temp}
+
+
+@router.post("/admin/users/{uid}/reset-2fa")
+def admin_reset_two_factor(uid: int, conn=Depends(get_conn), admin=Depends(require_admin)):
+    """For a lost phone: turns two-factor off so they can sign in with just their password."""
+    if uid == admin["user_id"]:
+        raise HTTPException(422, "Turn off your own two-factor from your account page")
+    with conn:
+        n = conn.execute("UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_last_step = NULL,"
+                         " totp_recovery = NULL WHERE id = ?", (uid,)).rowcount
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (uid,))
+    if not n:
+        raise HTTPException(404, "Person not found")
+    return {"ok": True}
 
 
 # --- groups ---------------------------------------------------------------------------

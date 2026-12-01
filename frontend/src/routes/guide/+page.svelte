@@ -207,6 +207,18 @@
 				You made a username and password when you opened your invite link. Use those to sign in. You'll stay signed in on
 				that device for about two months. If you forget your password, ask {isAdmin() ? 'another admin (or reset it yourself from Family)' : 'the family admin'} to reset it.
 			</p>
+			<h3>Two-step sign-in (recommended)</h3>
+			<p>
+				Because Iron Rod can be reached from the internet, turn on <strong>two-step sign-in</strong> under
+				<a href="/account">Account</a>. After that, signing in on a new device also asks for a 6-digit code from an
+				authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password, or the iPhone's
+				Passwords app). Even if someone guessed your password, they couldn't get in without your phone.
+			</p>
+			<ul class="steps">
+				<li>Account → <strong>Turn on two-step sign-in</strong> → type your password.</li>
+				<li>In your authenticator app, add an account and scan the square code{phone ? ' (or tap “Can’t scan?” and type the key)' : ''}.</li>
+				<li>Type the 6-digit code the app shows, then <strong>save the recovery codes</strong> it gives you. They get you in if you lose your phone.</li>
+			</ul>
 			<h3>Put it on your home screen</h3>
 			<p>Iron Rod can be installed like an app, with its own icon, full screen, no browser bars.</p>
 			{#if phone}
@@ -221,9 +233,9 @@
 				</ul>
 			{/if}
 			<div class="note">
-				<strong>Can't reach the page?</strong> Iron Rod runs on a computer at our house, not on the public internet. If you
-				were asked to install the <strong>Tailscale</strong> app, make sure it's on (connected) first, then open the address
-				you were sent.
+				<strong>Can't reach the page?</strong> Iron Rod runs on a computer at our house. Use the exact address you were
+				sent, including the <code>:8443</code> at the end if it has one, and check your internet connection. If you were asked
+				to install the <strong>Tailscale</strong> app instead, make sure it's switched on.
 			</div>
 			<h3>Finding your way around</h3>
 			{#if phone}
@@ -445,6 +457,10 @@
 			<dl class="faq">
 				<dt>I forgot my password.</dt>
 				<dd>Ask the family admin to reset it. They'll give you a temporary password; change it under <a href="/account">Account</a>. Then open your journal with your new password <em>and</em> your recovery key (just once).</dd>
+				<dt>I lost my phone (two-step sign-in).</dt>
+				<dd>Sign in with your password and choose <strong>Lost your phone? Use a recovery code</strong>. No codes either? Ask the family admin to turn two-step off for you, then turn it back on with your new phone.</dd>
+				<dt>A device I don't recognize is signed in.</dt>
+				<dd>Account → <strong>Your devices</strong> → sign it out, then change your password (and turn on two-step sign-in if it's off).</dd>
 				<dt>Can the admin read my journal or private notes?</dt>
 				<dd>Not your journal. It's encrypted with your password. "Only me" notes aren't shown to anyone else in the app. (Whoever runs the server can technically see the database that private notes are stored in, the same as any website you use; the journal is the part that's locked even from them.)</dd>
 				<dt>The page won't load / says offline.</dt>
@@ -467,6 +483,7 @@
 					<li><strong>Invite someone:</strong> <a href="/family">Family</a> → Invite someone → pick or create their household → <strong>Make link</strong> → copy and text it. Links last 7 days and are shown once.</li>
 					<li><strong>Reset a password:</strong> Family → <strong>manage</strong> next to the person → Reset password. Give them the temporary password privately, and remind them they'll need their recovery key for the journal.</li>
 					<li><strong>Move someone</strong> to another household, make them an admin, or deactivate them from the same <strong>manage</strong> menu.</li>
+					<li><strong>Lost phone (two-step):</strong> Family → <strong>manage</strong> → Turn off 2-step. People with two-step on show a <span class="mono">2-step</span> tag.</li>
 					<li><strong>Import talks:</strong> <a href="/library">Talks &amp; lessons</a> → Import, at the bottom. Only admins can import; everyone can read what's there.</li>
 					<li><strong>Sending invites to people outside the house:</strong> they need a way to reach the server (Tailscale for now). Make the link from the same address they'll use.</li>
 				</ul>

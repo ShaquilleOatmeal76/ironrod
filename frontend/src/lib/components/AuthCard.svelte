@@ -31,6 +31,7 @@
 	}
 	.card {
 		width: min(420px, 100%);
+		min-width: 0;
 		background: var(--bg-raised);
 		border: 1px solid var(--border-strong);
 		border-radius: 12px;
@@ -50,6 +51,8 @@
 		background: var(--surface);
 		color: var(--text);
 		font: 15px var(--font-ui);
+		width: 100%;
+		min-width: 0;
 	}
 	.card :global(input:focus) { outline: none; border-color: var(--accent); }
 	.card :global(.hint) { font-size: 12px; color: var(--text-faint); }

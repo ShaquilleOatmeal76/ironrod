@@ -51,10 +51,50 @@ They still need a way to reach the server (Tailscale, etc.); see
 - **CSRF:** every change must carry an `x-ironrod: 1` header. Another website
   can't add custom headers to a cross-site request, so it can't make your
   browser change things in Iron Rod.
-- **Throttling:** 5 wrong passwords in 10 minutes for a username+IP blocks
-  further tries for a while.
+- **Throttling:** see "Sign-in limits" below.
 - **On shared devices:** signing out wipes the app's offline cache. Account and
   journal requests are never cached in the first place.
+
+## Two-step sign-in (TOTP)
+
+Optional per person, strongly recommended for admins (they get a reminder).
+
+- Turning it on makes a random 160-bit secret, shown as a QR code. Your
+  authenticator app and the server both turn that secret plus the current
+  30-second window into the same 6-digit code (HMAC-SHA1, RFC 6238). The
+  implementation is checked against the RFC's official test vectors.
+- Signing in becomes two steps. The right password returns a short-lived
+  *ticket* (5 minutes, kept only in memory), not a session. The session is
+  created only after a valid code. Five wrong codes burn the ticket, and
+  codes are also limited per person.
+- Each code works once: the server remembers the last time window used, so
+  a code someone watched you type can't be replayed.
+- **Recovery codes:** 10 one-time codes, shown once. Only their hashes are
+  stored. Lost phone and codes? An admin can turn two-step off for you.
+- Turning it on signs out your other devices, so they have to sign in again
+  with a code.
+- What it doesn't cover: the secret is stored in the database (as with
+  almost every TOTP setup), so someone holding a copy of the database could
+  generate codes. Protect your backups.
+
+## Sign-in limits and real addresses
+
+Wrong guesses are counted three ways: per address and username (5 per 10
+minutes), per address across all usernames (20 per 10 minutes), and per
+username from any address (30 per hour). Behind a proxy, every request looks
+like it comes from the proxy, so Iron Rod reads the visitor's real address from
+the proxy's header. It only trusts that header when told which proxy is in front
+(`IRONROD_TRUST_PROXY=tailscale` or `cloudflare`), because anyone can send a
+fake one. With Tailscale it takes the *right-most* `X-Forwarded-For` entry, the
+one tailscaled added itself.
+
+## Security headers
+
+Every response carries a strict Content-Security-Policy. Only Iron Rod's own
+scripts run, plus SvelteKit's one inline startup script, which is allowed by
+its exact SHA-256 hash rather than by allowing inline scripts in general. It
+also can't be framed by other sites, and HTTPS visits get HSTS. The
+interactive API docs are off unless `IRONROD_API_DOCS=1`.
 
 ## The journal: how the encryption works
 

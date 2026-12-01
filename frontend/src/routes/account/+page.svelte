@@ -3,6 +3,8 @@
 	import { api } from '#lib/api.js';
 	import { session, refreshMe, signOut } from '#lib/session.svelte.js';
 	import { reader } from '#lib/reader.svelte.js';
+	import TwoFactorPanel from '#lib/components/TwoFactorPanel.svelte';
+	import DevicesPanel from '#lib/components/DevicesPanel.svelte';
 
 	$effect(() => {
 		reader.current = null;
@@ -60,6 +62,9 @@
 <div class="page">
 	<h1>Account</h1>
 	<p class="lede mono">@{session.me?.username} · {session.me?.household} · {session.me?.role}</p>
+	{#if session.me?.role === 'admin' && !session.me?.two_factor?.enabled}
+		<p class="nudge">🔐 You're an admin, and Iron Rod can be reached from the internet. Please turn on <strong>two-step sign-in</strong> below.</p>
+	{/if}
 
 	<section class="panel">
 		<h2>Name</h2>
@@ -85,12 +90,18 @@
 		{#if pwErr}<p class="err" role="alert">{pwErr}</p>{/if}
 	</section>
 
+	<TwoFactorPanel />
+
 	{#if session.me?.journal.set_up}
 		<section class="panel">
 			<h2>Journal recovery key</h2>
 			<p class="help">If your password is ever reset, this key is the only way back into your journal. Lost it? Make a new one. The old key stops working.</p>
 			{#if recovery}
 				<div class="secret">{recovery}</div>
+
+<style>
+	.nudge { background: #2a1d0b; border: 1px solid #5a3a1a; color: #f3d6a8; border-radius: 8px; padding: 10px 14px; font-size: 14px; margin: -8px 0 18px; }
+</style>
 				<p class="ok">Write this down or save it in a password manager now. It won't be shown again.</p>
 			{:else}
 				<form class="row" onsubmit={newRecovery}>
@@ -102,9 +113,9 @@
 		</section>
 	{/if}
 
-	<section class="panel">
-		<h2>Session</h2>
-		<p class="help">Signing out also clears the offline copy of your data on this device.</p>
-		<button class="btn ghost" onclick={signOut}>Sign out</button>
-	</section>
+	<DevicesPanel />
 </div>
+
+<style>
+	.nudge { background: #2a1d0b; border: 1px solid #5a3a1a; color: #f3d6a8; border-radius: 8px; padding: 10px 14px; font-size: 14px; margin: -8px 0 18px; }
+</style>

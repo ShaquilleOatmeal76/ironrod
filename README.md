@@ -29,7 +29,9 @@ docker compose up -d --build
 ```
 
 Open `http://<your-server>:8642`, or set up HTTPS over Tailscale so it can be
-installed as an app on phones: see **[docs/ACCESS.md](docs/ACCESS.md)**. On first start it downloads the scripture
+installed as an app on phones: see **[docs/ACCESS.md](docs/ACCESS.md)**. To let
+family outside your home in without installing anything, use Tailscale Funnel:
+**[docs/FUNNEL.md](docs/FUNNEL.md)**. On first start it downloads the scripture
 data (~8 MB) and loads it into `./data/ironrod.db`. That takes a few seconds.
 
 **New to it?** The app has a built-in how-to guide (`/guide`, or your initials → Guide & help, or `g h`). New family members land on it right after joining.
@@ -199,6 +201,9 @@ speech pages; if either site changes its markup, the parsers in
 | GET | `/api/people` · `/api/groups` (POST/PUT/DELETE) | households & groups |
 | POST/GET/DELETE | `/api/invites` · GET/POST `/api/join/{token}` | invite links (admin) |
 | PATCH · POST | `/api/admin/users/{id}` · `/api/admin/users/{id}/reset-password` | admin tools |
+| POST | `/api/auth/login/verify` | second sign-in step (authenticator or recovery code) |
+| POST | `/api/me/2fa/setup` · `/enable` · `/disable` · `/recovery-codes` | two-step sign-in |
+| GET · DELETE · POST | `/api/me/sessions` · `/api/me/sessions/{id}` · `/api/me/sessions/sign-out-others` | your devices |
 | GET | `/api/feed?before=` | family feed |
 | GET/POST · DELETE | `/api/notes/{id}/comments` · `/api/comments/{id}` | comments |
 | POST | `/api/notes/{id}/reactions` | toggle a reaction |
@@ -209,7 +214,7 @@ Everything except `/api/auth/*`, `/api/join/*` and `/api/health` needs a
 signed-in session, and every change (POST/PUT/PATCH/DELETE) must send the
 header `x-ironrod: 1` (a CSRF guard; the web app does this for you).
 
-Interactive docs: `http://<server>:8642/docs`
+Interactive API docs are off by default (they'd show the whole API to anyone). To turn them on while developing, set `IRONROD_API_DOCS=1` and open `/docs`.
 
 ## Keyboard
 

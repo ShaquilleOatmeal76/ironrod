@@ -52,28 +52,11 @@ server.
 
 ## 3. Family outside your house
 
-Iron Rod now has its own accounts, so the question is only *how family reach
-the server*. Options, simplest first:
+Use **Tailscale Funnel**: a public HTTPS address with nothing to install for the
+person you invite. Step-by-step, including how to keep Gridkeep and your other
+services private: **[FUNNEL.md](FUNNEL.md)**.
 
-- **Invite them to your tailnet** (Tailscale → Users → Invite, or share just
-  this machine with them). Each person installs the Tailscale app once, then
-  opens `https://minas-tirith.<tailnet>.ts.net:8443` and signs in with the
-  Iron Rod account their invite link created. Best for now: nothing is exposed
-  to the internet.
-- **Cloudflare Tunnel + Cloudflare Access** with your own domain, e.g.
-  `ironrod.bigelow.family`. No app to install: Cloudflare checks an emailed
-  code first, then Iron Rod asks for their username and password. Your home
-  IP stays hidden and no router ports are opened. Good when grandparents
-  don't want another app.
-- **A small VPS** if it ever grows past family.
-
-> Even with accounts, keep a door in front (Tailscale or Cloudflare Access).
-> Two locks are better than one, and it keeps bots from ever seeing the
-> sign-in page. The sign-in page does throttle guesses (5 misses per 10
-> minutes per username and IP).
-
-Invite links contain the server address you were using when you made them, so
-make them from the address family will actually use.
+Turn on two-step sign-in for your admin account before you open it up.
 
 ## Backups
 

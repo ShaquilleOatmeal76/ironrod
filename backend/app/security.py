@@ -129,3 +129,59 @@ def encrypt_entry(key: bytes, owner_id: int, day: str, plaintext: str) -> bytes:
 
 def decrypt_entry(key: bytes, owner_id: int, day: str, blob: bytes) -> str:
     return AESGCM(key).decrypt(blob[:12], blob[12:], f"{owner_id}:{day}".encode()).decode()
+
+
+# --- two-factor (TOTP, RFC 6238) ------------------------------------------------
+# The same 6-digit codes as Google Authenticator, 1Password, Authy, etc.
+# A shared secret is turned into a code for each 30-second window:
+#   code = HMAC-SHA1(secret, window number) -> 6 digits
+TOTP_STEP = 30
+
+
+def new_totp_secret() -> str:
+    return base64.b32encode(os.urandom(20)).decode().rstrip("=")
+
+
+def totp_uri(secret: str, username: str, issuer: str = "Iron Rod") -> str:
+    from urllib.parse import quote
+    return (f"otpauth://totp/{quote(issuer)}:{quote(username)}?secret={secret}"
+            f"&issuer={quote(issuer)}&algorithm=SHA1&digits=6&period={TOTP_STEP}")
+
+
+def _hotp(secret: str, counter: int) -> str:
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+    digest = hmac.new(key, counter.to_bytes(8, "big"), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    value = int.from_bytes(digest[offset:offset + 4], "big") & 0x7FFFFFFF
+    return f"{value % 1_000_000:06d}"
+
+
+def totp_now(secret: str, at: float | None = None) -> str:
+    import time
+    return _hotp(secret, int((at if at is not None else time.time()) // TOTP_STEP))
+
+
+def verify_totp(secret: str, code: str, last_step: int | None, at: float | None = None) -> int | None:
+    """The time step the code belongs to, or None if it's wrong (or already used).
+    Accepts the previous and next window too, for phones whose clock is a bit off."""
+    import time
+    code = "".join(ch for ch in (code or "") if ch.isdigit())
+    if len(code) != 6:
+        return None
+    now = int((at if at is not None else time.time()) // TOTP_STEP)
+    for step in (now - 1, now, now + 1):
+        if last_step is not None and step <= last_step:
+            continue     # each code works once
+        if hmac.compare_digest(_hotp(secret, step), code):
+            return step
+    return None
+
+
+def new_recovery_codes(n: int = 10) -> list[str]:
+    alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+    return ["".join(secrets.choice(alphabet) for _ in range(4)) + "-" + "".join(secrets.choice(alphabet) for _ in range(4))
+            for _ in range(n)]
+
+
+def recovery_hash(code: str) -> str:
+    return hashlib.sha256(code.strip().lower().replace(" ", "").encode()).hexdigest()
