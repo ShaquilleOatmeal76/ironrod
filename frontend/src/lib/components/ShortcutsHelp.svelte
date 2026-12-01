@@ -17,6 +17,7 @@
 				['g  s', 'search page'],
 				['g  r', 'back to reading'],
 				['g  h', 'how-to guide'],
+				['b', 'show / hide sidebar'],
 				['?', 'this list']
 			]
 		},

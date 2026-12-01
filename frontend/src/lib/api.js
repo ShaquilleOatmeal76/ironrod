@@ -50,6 +50,7 @@ export const api = {
 	login: (username, password) => request(fetch, '/auth/login', { method: 'POST', body: { username, password } }),
 	logout: () => request(fetch, '/auth/logout', { method: 'POST', body: {} }),
 	me: () => get(fetch, '/me'),
+	markGuideSeen: () => request(fetch, '/me/guide-seen', { method: 'POST', body: {} }),
 	updateProfile: (display_name) => request(fetch, '/me', { method: 'PATCH', body: { display_name } }),
 	changePassword: (current, next) => request(fetch, '/me/password', { method: 'POST', body: { current, new: next } }),
 	people: () => get(fetch, '/people'),

@@ -25,6 +25,8 @@ export async function load({ fetch, url, untrack }) {
 		redirect(307, `/login?next=${encodeURIComponent(here)}`);
 	}
 	if (path === '/login' || path === '/setup') redirect(307, '/');
+	// New here? The how-to guide comes first (once per account, on any device).
+	if (!status.me.guide_seen && path !== '/guide' && !path.startsWith('/join/')) redirect(307, '/guide?welcome');
 
 	session.me = status.me;
 	return { public: path.startsWith('/join/'), volumes: await api.volumes(fetch) };

@@ -243,7 +243,6 @@
 		font-size: 20px;
 		cursor: pointer;
 	}
-	@media (min-width: 1101px) { .close { display: none; } }
 	.tabs { display: flex; gap: 4px; margin-top: 12px; border-bottom: 1px solid var(--border); }
 	.tabs button {
 		all: unset;

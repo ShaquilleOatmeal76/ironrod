@@ -7,8 +7,30 @@ export const reader = $state({
 	/** currently selected verse number, or null */
 	verse: /** @type {number|null} */ (null),
 	sidebarOpen: false,
+	/** computer only: hide the book list to give the text more room */
+	sidebarCollapsed: (() => {
+		try {
+			return localStorage.getItem('ironrod:sidebar') === 'collapsed';
+		} catch {
+			return false;
+		}
+	})(),
 	online: true
 });
+
+/** The ☰ button: opens the drawer on phones, collapses/expands the sidebar on computers. */
+export function toggleSidebar() {
+	if (window.innerWidth <= 900) {
+		reader.sidebarOpen = !reader.sidebarOpen;
+		return;
+	}
+	reader.sidebarCollapsed = !reader.sidebarCollapsed;
+	try {
+		localStorage.setItem('ironrod:sidebar', reader.sidebarCollapsed ? 'collapsed' : 'open');
+	} catch {
+		/* storage off */
+	}
+}
 
 const LAST_KEY = 'ironrod:last';
 

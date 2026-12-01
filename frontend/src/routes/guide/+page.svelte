@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { reader } from '#lib/reader.svelte.js';
 	import { session, isAdmin } from '#lib/session.svelte.js';
+	import { api } from '#lib/api.js';
 	import { openPalette } from '#lib/commands.svelte.js';
 
 	$effect(() => {
@@ -33,6 +34,10 @@
 	];
 
 	onMount(() => {
+		if (session.me && !session.me.guide_seen) {
+			session.me.guide_seen = true;
+			api.markGuideSeen().catch(() => {});
+		}
 		try {
 			const saved = localStorage.getItem('ironrod.guide.device');
 			device = saved === 'phone' || saved === 'computer' ? saved : window.innerWidth <= 900 ? 'phone' : 'computer';
@@ -94,7 +99,8 @@
 				['g then g', 'study graph'],
 				['g then s', 'search page'],
 				['g then r', 'back to where you were reading'],
-				['g then h', 'this guide']
+				['g then h', 'this guide'],
+				['b', 'show / hide the sidebar (computer)']
 			]
 		},
 		{
@@ -170,7 +176,16 @@
 
 	<article class="body">
 		<header class="hero">
-			{#if welcome}<p class="mono hi">// welcome{session.me ? `, ${session.me.name.split(' ')[0]}` : ''}! your account is ready</p>{/if}
+			{#if welcome}
+				<div class="welcome">
+					<p class="mono hi">// welcome{session.me ? `, ${session.me.name.split(' ')[0]}` : ''}! your account is ready</p>
+					<p>Take a few minutes with this guide first. You can come back any time from <strong>Guide &amp; help</strong> in the menu, or by pressing <kbd>g</kbd> then <kbd>h</kbd>.</p>
+					<div class="welcome-go">
+						<a class="go" href="#start" onclick={(e) => jump(e, 'start')}>Start the tour ↓</a>
+						<a class="skip mono" href="/read/bofm/1-ne/1">skip for now, start reading →</a>
+					</div>
+				</div>
+			{/if}
 			<h1>How to use Iron Rod</h1>
 			<p class="lede">
 				Iron Rod is our family's scripture study app. Read the standard works, mark what stands out, write notes,
@@ -216,6 +231,7 @@
 					The <strong>☰</strong> button (top left) opens the full list of books plus Family feed and Journal. Your <strong>initials</strong> (top right) open your account menu.</p>
 			{:else}
 				<p>The left side lists every book of scripture, with links to the feed, journal, plans, talks and notes above it.
+					Want more room to read? Hide it with the <strong>☰</strong> button at the top left (or press <kbd>b</kbd>), and bring it back the same way.
 					The box at the top is search, and your <strong>initials</strong> (top right) open your account menu.</p>
 			{/if}
 		</section>
@@ -256,7 +272,8 @@
 		<section id="notes">
 			<h2><span class="num mono">04</span>Notes</h2>
 			<ul class="steps">
-				<li>Select a verse and choose <strong>Note</strong>{#if !phone} (or press <kbd>n</kbd>){/if}. A writing box opens {phone ? 'below' : 'on the right'}.</li>
+				<li>Select a verse and choose <strong>Note</strong>{#if !phone} (or press <kbd>n</kbd>){/if}. A panel opens {phone ? 'from the bottom' : 'on the right'} with the verse's notes and a writing box.{#if !phone} Drag the panel's left edge to make it wider or narrower, and close it with <strong>×</strong> or <kbd>esc</kbd>.{/if}</li>
+				<li>Verses that already have notes or links show a small <strong>note</strong> / <strong>link</strong> tag. {phone ? 'Tap' : 'Click'} the tag to open them.</li>
 				<li>Write your thought. The small toolbar does <strong>bold</strong>, <em>italic</em>, headings, lists and quotes.</li>
 				<li>Type <kbd>@</kbd> and start a reference, like <code>@moroni 10:4</code>, then pick it from the list. It becomes a link that opens that verse, and the note shows up on <em>both</em> verses.</li>
 				<li>Type <kbd>#</kbd> to add a tag like <code>#faith</code> or <code>#prayer</code>. Later you can see every note with that tag on the Notes page.</li>
@@ -469,7 +486,13 @@
 	.toc a.on { color: var(--accent); border-left-color: var(--accent); }
 	.body { flex: 1; min-width: 0; max-width: 720px; }
 	.hero { margin-bottom: 36px; }
-	.hi { color: var(--accent); font-size: 13px; margin: 0 0 10px; }
+	.hi { color: var(--accent); font-size: 13px; margin: 0 0 6px; }
+	.welcome { border: 1px solid var(--accent-line); background: var(--accent-dim); border-radius: 10px; padding: 16px 18px; margin-bottom: 26px; }
+	.welcome p { margin: 0 0 12px; color: var(--text-soft); }
+	.welcome-go { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+	.go { display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border-radius: var(--radius); background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 14px; text-decoration: none; }
+	.skip { font-size: 12px; color: var(--text-muted); text-decoration: none; }
+	.skip:hover { color: var(--text); }
 	h1 { font-size: 32px; margin: 0 0 12px; letter-spacing: -0.01em; }
 	.lede { font-size: 16px; line-height: 1.6; color: var(--text-muted); margin: 0 0 20px; }
 	.device { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

@@ -6,6 +6,7 @@
 	import { reader, rememberLast, refreshProgress } from '#lib/reader.svelte.js';
 	import { HIGHLIGHTS, byId, byKey } from '#lib/highlights.js';
 	import VersePanel from '#lib/components/VersePanel.svelte';
+	import SidePanel from '#lib/components/SidePanel.svelte';
 	import { palette, registerCommands, pushRecent } from '#lib/commands.svelte.js';
 
 	let { data } = $props();
@@ -84,6 +85,14 @@
 		const url = new URL(page.url.href);
 		url.hash = reader.verse ? `v${reader.verse}` : '';
 		replaceState(url, {});
+	}
+
+	// Clicking the "2 notes" / "1 link" badge opens the panel on that verse.
+	function onVerseClick(e, n) {
+		if (/** @type {HTMLElement} */ (e.target).closest('.badges')) {
+			select(n, false);
+			sheetOpen = true;
+		} else select(n);
 	}
 
 	function go(ref) {
@@ -218,7 +227,7 @@
 					{@const hl = a?.highlight ? byId[a.highlight] : null}
 					{@const isSel = reader.verse === v.number}
 					<li bind:this={verseEls[i]} id="v{v.number}" class="vrow" class:selected={isSel}>
-						<button class="verse" aria-pressed={isSel} onclick={() => select(v.number)}>
+						<button class="verse" aria-pressed={isSel} onclick={(e) => onVerseClick(e, v.number)}>
 							<span class="num mono">{v.number}</span>
 							<span class="text"><span class="mark" class:hl={!!hl} style={hl ? `--c:${hl.color}` : ''}>{v.text}</span></span>
 							{#if a?.notes || a?.links}
@@ -266,18 +275,13 @@
 		</article>
 	</div>
 
-	<aside class="side" class:sheet-open={sheetOpen && !!selected}>
+	<SidePanel open={sheetOpen && !!selected} onclose={() => (sheetOpen = false)} label="Verse details">
 		{#if selected}
 			{#key selected.id}
 				<VersePanel verseId={selected.id} {noteSignal} {linkSignal} onchanged={reloadAnnotations} onclose={() => (sheetOpen = false)} />
 			{/key}
-		{:else}
-			<div class="empty">
-				<p class="mono k">no verse selected</p>
-				<p>Select a verse to see its notes and links, or press <span class="mono kbd">j</span> to start.</p>
-			</div>
 		{/if}
-	</aside>
+	</SidePanel>
 
 	{#if toast}<div class="toast mono" role="status">{toast}</div>{/if}
 </div>
@@ -285,16 +289,6 @@
 <style>
 	.page { display: flex; height: 100%; min-height: 0; }
 	.read-col { flex: 1; min-width: 0; overflow-y: auto; }
-	.side {
-		flex: 0 0 400px;
-		width: 400px;
-		min-height: 0;
-		border-left: 1px solid var(--border);
-		background: var(--bg-raised);
-	}
-	.empty { padding: 40px 28px; color: var(--text-faint); font-size: 14px; line-height: 1.6; }
-	.empty .k { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-faint); }
-	.kbd { border: 1px solid var(--border-strong); border-radius: 4px; padding: 0 5px; color: var(--text-muted); }
 
 	.reader { max-width: 720px; margin: 0 auto; padding: 36px 28px 80px; }
 	.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -364,18 +358,6 @@
 		background: var(--surface-hover); border: 1px solid var(--border-strong); color: var(--text);
 	}
 
-	/* Below desktop width the panel becomes a bottom sheet. */
-	@media (max-width: 1100px) {
-		.side {
-			position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-			width: auto; height: min(72dvh, 640px);
-			border-left: 0; border-top: 1px solid var(--border-strong);
-			border-radius: 16px 16px 0 0; overflow: hidden;
-			box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.5);
-			transform: translateY(105%); transition: transform 0.2s ease;
-		}
-		.side.sheet-open { transform: none; }
-	}
 	@media (max-width: 600px) {
 		.reader { padding: 24px 12px 64px; }
 		h1 { font-size: 30px; }

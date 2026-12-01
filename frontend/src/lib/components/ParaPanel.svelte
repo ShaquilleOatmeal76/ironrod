@@ -161,7 +161,6 @@
 	.sw { width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
 	.grow { flex: 1; }
 	.close { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text-muted); font-size: 20px; cursor: pointer; }
-	@media (min-width: 1101px) { .close { display: none; } }
 	.tabs { display: flex; gap: 4px; margin-top: 10px; border-bottom: 1px solid var(--border); }
 	.tabs button { all: unset; cursor: pointer; padding: 10px 12px 9px; font-size: 14px; font-weight: 500; color: var(--text-faint); border-bottom: 2px solid transparent; }
 	.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }

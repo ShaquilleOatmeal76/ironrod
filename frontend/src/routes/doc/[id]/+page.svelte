@@ -7,6 +7,7 @@
 	import { HIGHLIGHTS, byId, byKey } from '#lib/highlights.js';
 	import { palette, registerCommands, pushRecent } from '#lib/commands.svelte.js';
 	import ParaPanel from '#lib/components/ParaPanel.svelte';
+	import SidePanel from '#lib/components/SidePanel.svelte';
 
 	let { data } = $props();
 	const doc = $derived(data.doc);
@@ -155,7 +156,7 @@
 						<svelte:element this={p.kind} class="sec">{p.text}</svelte:element>
 					{:else}
 						<div class="prow" class:selected={sel === p.position} bind:this={els[p.position]} id="p{p.position}">
-							<button class="para k-{p.kind}" aria-pressed={sel === p.position} onclick={() => select(p.position)}>
+							<button class="para k-{p.kind}" aria-pressed={sel === p.position} onclick={(e) => { if (/** @type {HTMLElement} */ (e.target).closest('.badges')) { select(p.position, false); sheetOpen = true; } else select(p.position); }}>
 								<span class="num mono">{p.position}</span>
 								<span class="text"><span class="mark" class:hl={!!hl} style={hl ? `--c:${hl.color}` : ''}>{p.text}</span></span>
 								{#if p.notes || p.links}
@@ -188,27 +189,19 @@
 		</article>
 	</div>
 
-	<aside class="side" class:sheet-open={sheetOpen && !!selected}>
+	<SidePanel open={sheetOpen && !!selected} onclose={() => (sheetOpen = false)} label="Paragraph details">
 		{#if selected}
 			{#key selected.id}
 				<ParaPanel paraId={selected.id} {noteSignal} {linkSignal} onchanged={reload} onclose={() => (sheetOpen = false)} />
 			{/key}
-		{:else}
-			<div class="empty">
-				<p class="mono k">no paragraph selected</p>
-				<p>Select a paragraph to write notes or link it to scripture. Or open <a href={splitHref}>split view</a> to read it next to the verses.</p>
-			</div>
 		{/if}
-	</aside>
+	</SidePanel>
 	{#if toast}<div class="toast mono" role="status">{toast}</div>{/if}
 </div>
 
 <style>
 	.page { display: flex; height: 100%; min-height: 0; }
 	.read-col { flex: 1; min-width: 0; overflow-y: auto; }
-	.side { flex: 0 0 400px; width: 400px; min-height: 0; border-left: 1px solid var(--border); background: var(--bg-raised); }
-	.empty { padding: 40px 28px; color: var(--text-faint); font-size: 14px; line-height: 1.6; }
-	.empty .k { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; }
 	.reader { max-width: 720px; margin: 0 auto; padding: 36px 28px 80px; }
 	.kicker { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; letter-spacing: 0.14em; color: var(--hl-question); }
 	.kicker a { color: inherit; text-decoration: none; }
@@ -252,10 +245,6 @@
 	.footlink.right { text-align: right; }
 	.faint { color: var(--text-faint); font-size: 11px; }
 	.toast { position: fixed; left: 50%; bottom: 48px; transform: translateX(-50%); z-index: 50; padding: 8px 14px; border-radius: 6px; font-size: 12px; background: var(--surface-hover); border: 1px solid var(--border-strong); }
-	@media (max-width: 1100px) {
-		.side { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; width: auto; height: min(72dvh, 640px); border-left: 0; border-top: 1px solid var(--border-strong); border-radius: 16px 16px 0 0; overflow: hidden; box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.5); transform: translateY(105%); transition: transform 0.2s ease; }
-		.side.sheet-open { transform: none; }
-	}
 	@media (max-width: 600px) {
 		.reader { padding: 24px 12px 64px; }
 		h1 { font-size: 28px; }

@@ -12,7 +12,7 @@
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import ShortcutsHelp from '#lib/components/ShortcutsHelp.svelte';
 	import MobileNav from '#lib/components/MobileNav.svelte';
-	import { reader, lastRead, install, watchInstall, promptInstall } from '#lib/reader.svelte.js';
+	import { reader, lastRead, install, watchInstall, promptInstall, toggleSidebar } from '#lib/reader.svelte.js';
 	import { palette, openPalette, registerCommands } from '#lib/commands.svelte.js';
 	import { api, chapterHref } from '#lib/api.js';
 	import { session, signOut } from '#lib/session.svelte.js';
@@ -45,6 +45,7 @@
 			{ id: 'go-graph', title: 'Study graph', group: 'go', keys: 'g g', run: () => goto('/graph') },
 			{ id: 'new-plan', title: 'Start a reading plan', group: 'go', run: () => goto('/plans') },
 			{ id: 'library', title: 'Open library', group: 'go', run: () => (reader.sidebarOpen = true), when: () => window.innerWidth <= 900 },
+			{ id: 'sidebar', title: 'Show / hide the sidebar', hint: 'collapse book list library menu', group: 'help', keys: 'b', run: toggleSidebar, when: () => window.innerWidth > 900 },
 			{ id: 'install', title: 'Install Iron Rod as an app', group: 'help', run: promptInstall, when: () => !!install.prompt },
 			{ id: 'help', title: 'Show keyboard shortcuts', group: 'help', keys: '?', run: () => (palette.help = true) },
 			...data.volumes.map((v) => ({
@@ -73,6 +74,8 @@
 			openPalette();
 		} else if (e.key === '?') {
 			palette.help = true;
+		} else if (e.key === 'b' && !(Date.now() - gPressed < 800)) {
+			toggleSidebar();
 		} else if (e.key === 'g' && !(Date.now() - gPressed < 800)) {
 			gPressed = Date.now();
 			palette.gAt = gPressed;
@@ -111,7 +114,7 @@
 {:else}
 <div class="shell">
 	<header class="top">
-		<button class="icon menu" aria-label="Open library" onclick={() => (reader.sidebarOpen = true)}>
+		<button class="icon menu" aria-label="Show or hide the book list" title="Show / hide sidebar (b)" aria-expanded={!reader.sidebarCollapsed} onclick={toggleSidebar}>
 			<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
 		</button>
 		<a class="brand" href="/">
@@ -234,6 +237,8 @@
 		color: var(--text-muted);
 		cursor: pointer;
 	}
+	.icon.menu { display: inline-flex; width: 36px; height: 36px; }
+	.icon.menu:hover { color: var(--text); border-color: var(--border-strong); }
 	.account { position: relative; }
 	.avatar {
 		width: 36px;
@@ -278,7 +283,6 @@
 	.body { flex: 1; display: flex; min-height: 0; }
 	.main { flex: 1; min-width: 0; overflow-y: auto; }
 	@media (max-width: 900px) {
-		.icon.menu { display: inline-flex; }
 		.top { padding: 0 12px; gap: 12px; }
 	}
 	@media (max-width: 700px) {

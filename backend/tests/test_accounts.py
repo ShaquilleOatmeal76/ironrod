@@ -232,3 +232,10 @@ def test_only_admin_imports_and_manages(family):
     assert s.post("/api/import", json={"kind": "cfm", "year": 2026}).status_code == 403
     assert s.post("/api/invites", json={"household_id": 1}).status_code == 403
     assert s.post("/api/households", json={"name": "x"}).status_code == 403
+
+
+def test_guide_seen_flag(client):
+    me = client.get("/api/me").json()
+    client.post("/api/me/guide-seen")
+    assert client.get("/api/me").json()["guide_seen"] is True
+    assert "guide_seen" in me

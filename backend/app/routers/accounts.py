@@ -73,7 +73,7 @@ def _me(conn, user_id: int, request: Request, th: str | None = None) -> dict:
         "SELECT g.id, g.name FROM groups g JOIN group_members m ON m.group_id = g.id WHERE m.user_id = ? ORDER BY g.name",
         (user_id,))]
     return {**person(conn, user_id), "role": u["role"], "household_id": u["household_id"],
-            "household": u["household"], "groups": groups,
+            "household": u["household"], "groups": groups, "guide_seen": bool(u["guide_seen"]),
             "journal": {"set_up": bool(u["journal_key_pw"]),
                         "unlocked": bool(th and th in request.app.state.journal_keys)}}
 
@@ -158,6 +158,13 @@ def update_profile(body: ProfileIn, request: Request, s=Depends(current_session)
     with conn:
         conn.execute("UPDATE users SET display_name = ? WHERE id = ?", (body.display_name.strip(), s["user_id"]))
     return _me(conn, s["user_id"], request, s["token_hash"])
+
+
+@router.post("/me/guide-seen")
+def guide_seen(conn=Depends(get_conn), s=Depends(current_session)):
+    with conn:
+        conn.execute("UPDATE users SET guide_seen = 1 WHERE id = ?", (s["user_id"],))
+    return {"ok": True}
 
 
 class PasswordIn(BaseModel):

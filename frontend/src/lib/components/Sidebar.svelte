@@ -41,7 +41,7 @@
 	}
 </script>
 
-<aside class="sidebar" class:open={reader.sidebarOpen} aria-label="Library">
+<aside class="sidebar" class:open={reader.sidebarOpen} class:collapsed={reader.sidebarCollapsed} aria-label="Library">
 	<label class="filter">
 		<span class="sr-only">Filter books</span>
 		<span class="mono prompt" aria-hidden="true">/</span>
@@ -221,6 +221,9 @@
 	.install-hint b { color: var(--text-muted); font-weight: 600; }
 	.scrim { display: none; }
 
+	@media (min-width: 901px) {
+		.sidebar.collapsed { display: none; }
+	}
 	@media (max-width: 900px) {
 		.sidebar {
 			position: fixed;
