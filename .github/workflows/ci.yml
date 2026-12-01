@@ -101,6 +101,6 @@ jobs:
             # the hardened bits are really on
             docker inspect ironrod --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}}' | grep -q '^true \[ALL\]'
             # and the app runs as the unprivileged user (uid 1000), not root
-            docker top ironrod -eo uid,args | grep uvicorn | grep -q '^ *1000 '
+            docker top ironrod -eo pid,uid,args | grep uvicorn | awk '{print $2}' | grep -qx 1000
             docker compose down
           done
