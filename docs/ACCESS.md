@@ -20,7 +20,19 @@ address, something like:
 https://minas-tirith.<your-tailnet>.ts.net
 ```
 
-That's the address to use on every device from now on. `--bg` keeps it running
+That's the address to use on every device from now on.
+
+**Already serving another app on that address?** (For example Gridkeep on the
+plain `https://minas-tirith…ts.net`.) Running the command above would replace
+it. Give Iron Rod its own HTTPS port instead:
+
+```bash
+sudo tailscale serve --bg --https=8443 8642
+```
+
+Iron Rod is then at `https://minas-tirith.<your-tailnet>.ts.net:8443`, and the
+other app keeps the plain address. Each port is a separate origin, so the two
+apps install and cache independently. `--bg` keeps it running
 across reboots. To check it: `tailscale serve status`. To stop it:
 `sudo tailscale serve --https=443 off`.
 
