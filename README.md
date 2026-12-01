@@ -32,6 +32,8 @@ Open `http://<your-server>:8642`, or set up HTTPS over Tailscale so it can be
 installed as an app on phones: see **[docs/ACCESS.md](docs/ACCESS.md)**. On first start it downloads the scripture
 data (~8 MB) and loads it into `./data/ironrod.db`. That takes a few seconds.
 
+**New to it?** The app has a built-in how-to guide (`/guide`, or your initials → Guide & help, or `g h`). New family members land on it right after joining.
+
 **First visit:** the app asks you to create the first account. That account is
 the admin. Then invite your family from **Family → Invite someone**. How
 accounts, sharing and the journal work: **[docs/ACCOUNTS.md](docs/ACCOUNTS.md)**.

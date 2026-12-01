@@ -32,7 +32,7 @@
 			const u = username.trim().toLowerCase();
 			await api.join(token, { display_name: display_name.trim(), username: u, password });
 			await api.login(u, password);
-			window.location.href = '/feed';
+			window.location.href = '/guide?welcome';
 		} catch (err) {
 			error = err.message;
 			busy = false;

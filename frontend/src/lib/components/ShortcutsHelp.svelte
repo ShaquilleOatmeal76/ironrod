@@ -16,6 +16,7 @@
 				['g  g', 'study graph'],
 				['g  s', 'search page'],
 				['g  r', 'back to reading'],
+				['g  h', 'how-to guide'],
 				['?', 'this list']
 			]
 		},
@@ -94,6 +95,7 @@
 					</section>
 				{/each}
 			</div>
+			<a class="guide-link mono" href="/guide#keys" onclick={close}>new to shortcuts? read the plain-English explanation in the guide →</a>
 		</div>
 	</div>
 {/if}
@@ -121,4 +123,6 @@
 	.row { display: flex; gap: 12px; padding: 5px 0; font-size: 13px; }
 	dt { flex: 0 0 110px; color: var(--text); }
 	dd { margin: 0; color: var(--text-muted); }
+	.guide-link { display: block; margin-top: 16px; font-size: 12px; color: var(--accent); text-decoration: none; }
+	.guide-link:hover { text-decoration: underline; }
 </style>

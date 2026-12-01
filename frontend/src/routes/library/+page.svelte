@@ -4,6 +4,7 @@
 	import { onDestroy } from 'svelte';
 	import { api, refHref } from '#lib/api.js';
 	import { reader } from '#lib/reader.svelte.js';
+	import { isAdmin } from '#lib/session.svelte.js';
 
 	let lib = $state(/** @type {any[]} */ ([]));
 	let week = $state(/** @type {any} */ (null));
@@ -137,6 +138,7 @@
 			<p class="intro">Nothing imported yet. Bring in a conference, this year's Come Follow Me, or BYU speeches below. Everything is saved on your own server.</p>
 		{/if}
 
+		{#if isAdmin()}
 		<section class="import" aria-labelledby="imp">
 			<h2 id="imp" class="mono">IMPORT</h2>
 			<div class="kinds" role="radiogroup" aria-label="What to import">
@@ -182,6 +184,9 @@
 			{/if}
 			<p class="fine">Talks and lessons are © Intellectual Reserve, Inc. and BYU. Iron Rod keeps them on your server for personal study and never puts them in the code repo.</p>
 		</section>
+		{:else}
+			<p class="mono admin-hint">// only an admin can import more talks. ask them if something is missing</p>
+		{/if}
 	{/if}
 </div>
 
@@ -238,4 +243,5 @@
 	.bar div { height: 100%; background: var(--accent); transition: width 0.3s; }
 	.msg { font-size: 11px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.fine { font-size: 12px; color: var(--text-faint); margin: 4px 0 0; }
+	.admin-hint { font-size: 12px; color: var(--text-faint); border-top: 1px solid var(--border); padding-top: 18px; }
 </style>

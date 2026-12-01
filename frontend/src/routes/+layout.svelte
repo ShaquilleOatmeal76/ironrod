@@ -34,6 +34,7 @@
 			{ id: 'go-family', title: 'Family, groups & invites', hint: 'people household share', group: 'go', run: () => goto('/family') },
 			{ id: 'go-account', title: 'My account', hint: 'password name', group: 'go', run: () => goto('/account') },
 			{ id: 'sign-out', title: 'Sign out', group: 'help', run: signOut },
+			{ id: 'guide', title: 'How to use Iron Rod (guide)', hint: 'help tutorial manual learn shortcuts', group: 'help', keys: 'g h', run: () => goto('/guide') },
 			{ id: 'go-notes', title: 'Go to all notes', group: 'go', keys: 'g n', run: () => goto('/notes') },
 			{ id: 'go-search', title: 'Open search page', group: 'go', keys: 'g s', run: () => goto('/search') },
 			{ id: 'go-read', title: 'Back to reading', group: 'go', keys: 'g r', run: backToReading },
@@ -86,6 +87,7 @@
 			else if (e.key === 'r') backToReading();
 			else if (e.key === 'f') goto('/feed');
 			else if (e.key === 'j') goto('/journal');
+			else if (e.key === 'h') goto('/guide');
 		}
 	}
 
@@ -143,6 +145,7 @@
 						<a role="menuitem" href="/journal" onclick={() => (menuOpen = false)}>Journal <span class="mono">g j</span></a>
 						<a role="menuitem" href="/family" onclick={() => (menuOpen = false)}>Family & groups</a>
 						<a role="menuitem" href="/account" onclick={() => (menuOpen = false)}>Account</a>
+						<a role="menuitem" href="/guide" onclick={() => (menuOpen = false)}>Guide &amp; help <span class="mono">g h</span></a>
 						<button role="menuitem" onclick={signOut}>Sign out</button>
 					</div>
 				{/if}
