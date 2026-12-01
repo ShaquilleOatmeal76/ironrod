@@ -25,7 +25,10 @@ def client(tmp_path_factory):
 
     from fastapi.testclient import TestClient
     from app.main import app
-    with TestClient(app) as c:
+    with TestClient(app, headers={"x-ironrod": "1"}) as c:
+        r = c.post("/api/auth/setup", json={"username": "kade", "display_name": "Kade Bigelow",
+                                             "password": "correct horse battery", "household": "Bigelows"})
+        assert r.status_code == 200, r.text
         yield c
 
 

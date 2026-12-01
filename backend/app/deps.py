@@ -1,6 +1,12 @@
-"""Shared FastAPI dependencies."""
+"""Shared FastAPI dependencies: database, reference parser, and who's signed in."""
 
-from fastapi import Request
+from datetime import datetime, timezone
+
+from fastapi import Depends, HTTPException, Request
+
+from app.security import token_hash
+
+SESSION_COOKIE = "ironrod_session"
 
 
 def get_conn(request: Request):
@@ -14,8 +20,33 @@ def get_refs(request: Request):
     return request.app.state.refs
 
 
-def get_user_id() -> int:
-    # Single user for now. When family accounts arrive, this becomes
-    # "read the session cookie and return that person's id" -- and every
-    # endpoint that already depends on it picks that up automatically.
-    return 1
+def current_session(request: Request) -> dict:
+    """The signed-in person, from their session cookie. 401 if not signed in."""
+    cached = getattr(request.state, "session", None)
+    if cached:
+        return cached
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        raise HTTPException(401, "Sign in required")
+    th = token_hash(token)
+    conn = request.app.state.conn
+    row = conn.execute(
+        "SELECT s.user_id, s.expires_at, u.role, u.household_id, u.active, u.display_name, u.username"
+        " FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?", (th,)).fetchone()
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    if not row or row["expires_at"] < now or not row["active"]:
+        raise HTTPException(401, "Sign in required")
+    sess = {"user_id": row["user_id"], "role": row["role"], "household_id": row["household_id"],
+            "token_hash": th, "display_name": row["display_name"], "username": row["username"]}
+    request.state.session = sess
+    return sess
+
+
+def get_user_id(session: dict = Depends(current_session)) -> int:
+    return session["user_id"]
+
+
+def require_admin(session: dict = Depends(current_session)) -> dict:
+    if session["role"] != "admin":
+        raise HTTPException(403, "Only the family admin can do that")
+    return session

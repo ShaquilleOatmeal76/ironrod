@@ -9,24 +9,27 @@ from collections import defaultdict, deque
 
 from fastapi import APIRouter, Depends, Query
 
-from app.deps import get_conn, get_refs
+from app.deps import get_conn, get_refs, get_user_id
+from app.visibility import household_owned, note_visible
 from app.routers.docs import para_ref
 
 router = APIRouter(prefix="/api", tags=["graph"])
 
 
-def _edges(conn):
+def _edges(conn, me):
     e = []
-    for r in conn.execute("SELECT a_start_verse_id, a_end_verse_id, b_start_verse_id, b_end_verse_id, label FROM links"):
+    hh, hargs = household_owned("l", me)
+    vis, vargs = note_visible("n", me)
+    for r in conn.execute(f"SELECT a_start_verse_id, a_end_verse_id, b_start_verse_id, b_end_verse_id, label FROM links l WHERE {hh}", hargs):
         e.append((f"v:{r[0]}-{r[1]}", f"v:{r[2]}-{r[3]}", r[4]))
-    for r in conn.execute("SELECT para_id, start_verse_id, end_verse_id, label FROM para_links"):
+    for r in conn.execute(f"SELECT para_id, start_verse_id, end_verse_id, label FROM para_links l WHERE {hh}", hargs):
         e.append((f"p:{r[0]}", f"v:{r[1]}-{r[2]}", r[3]))
-    for r in conn.execute("SELECT id, start_verse_id, end_verse_id, para_id FROM notes"):
+    for r in conn.execute(f"SELECT id, start_verse_id, end_verse_id, para_id FROM notes n WHERE {vis}", vargs):
         if r[1]:
             e.append((f"n:{r[0]}", f"v:{r[1]}-{r[2]}", "note on"))
         if r[3]:
             e.append((f"n:{r[0]}", f"p:{r[3]}", "note on"))
-    for r in conn.execute("SELECT note_id, start_verse_id, end_verse_id FROM note_refs"):
+    for r in conn.execute(f"SELECT r.note_id, r.start_verse_id, r.end_verse_id FROM note_refs r JOIN notes n ON n.id = r.note_id WHERE {vis}", vargs):
         e.append((f"n:{r[0]}", f"v:{r[1]}-{r[2]}", "mentions"))
     return e
 
@@ -40,8 +43,9 @@ def _contains(node: str, verse_id: int) -> bool:
 
 @router.get("/graph")
 def graph(verse_id: int | None = None, para_id: int | None = None, depth: int = Query(2, ge=1, le=4),
-          limit: int = Query(300, le=1000), conn=Depends(get_conn), refs=Depends(get_refs)):
-    edges = _edges(conn)
+          limit: int = Query(300, le=1000), conn=Depends(get_conn), refs=Depends(get_refs),
+          user_id: int = Depends(get_user_id)):
+    edges = _edges(conn, user_id)
     adj = defaultdict(set)
     for a, b, _ in edges:
         adj[a].add(b)

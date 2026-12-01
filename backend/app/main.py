@@ -9,13 +9,14 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import db
+from app.deps import current_session
 from app.refs import RefIndex
-from app.routers import docs, graph, library, markup, plans, search
+from app.routers import accounts, docs, graph, journal, library, markup, plans, search, social
 
 STATIC_DIR = Path(os.environ.get("IRONROD_STATIC", Path(__file__).parent / "static"))
 AUTO_IMPORT = os.environ.get("IRONROD_AUTO_IMPORT", "1") == "1"
@@ -32,17 +33,33 @@ async def lifespan(app: FastAPI):
         import_scriptures.run(conn=conn)
     app.state.conn = conn
     app.state.refs = RefIndex(conn)
+    # unlocked journal keys, by session; memory only, gone on restart
+    app.state.journal_keys = {}
     yield
     conn.close()
 
 
 app = FastAPI(title="Iron Rod", lifespan=lifespan)
-app.include_router(library.router)
-app.include_router(markup.router)
-app.include_router(search.router)
-app.include_router(docs.router)
-app.include_router(plans.router)
-app.include_router(graph.router)
+app.include_router(library.router, dependencies=[Depends(current_session)])
+app.include_router(markup.router, dependencies=[Depends(current_session)])
+app.include_router(search.router, dependencies=[Depends(current_session)])
+app.include_router(docs.router, dependencies=[Depends(current_session)])
+app.include_router(plans.router, dependencies=[Depends(current_session)])
+app.include_router(graph.router, dependencies=[Depends(current_session)])
+app.include_router(accounts.router)
+app.include_router(journal.router, dependencies=[Depends(current_session)])
+app.include_router(social.router, dependencies=[Depends(current_session)])
+
+
+@app.middleware("http")
+async def csrf_guard(request: Request, call_next):
+    """Reject state-changing API calls that don't carry our custom header.
+    Browsers won't let another website add it without permission (CORS), so a
+    malicious page can't trick a signed-in browser into posting to Iron Rod."""
+    if (request.method in ("POST", "PUT", "PATCH", "DELETE") and request.url.path.startswith("/api/")
+            and request.headers.get("x-ironrod") != "1"):
+        return JSONResponse({"detail": "Missing request header"}, status_code=403)
+    return await call_next(request)
 
 
 @app.get("/api/health")

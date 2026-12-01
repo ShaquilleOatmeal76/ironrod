@@ -7,6 +7,8 @@
 			keys: [
 				['⌘K  /  Ctrl K', 'command palette'],
 				['/', 'command palette'],
+				['g  f', 'family feed'],
+				['g  j', 'journal'],
 				['g  n', 'all notes'],
 				['g  p', 'plans & today\u2019s reading'],
 				['g  t', 'talks & lessons'],

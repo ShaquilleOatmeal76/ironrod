@@ -15,8 +15,10 @@
 	import { reader, lastRead, install, watchInstall, promptInstall } from '#lib/reader.svelte.js';
 	import { palette, openPalette, registerCommands } from '#lib/commands.svelte.js';
 	import { api, chapterHref } from '#lib/api.js';
+	import { session, signOut } from '#lib/session.svelte.js';
 
 	let { data, children } = $props();
+	let menuOpen = $state(false);
 
 	function backToReading() {
 		const l = lastRead();
@@ -24,8 +26,14 @@
 	}
 
 	// Commands that work on every page.
-	$effect(() =>
+	$effect(() => {
+		if (data.public) return;
 		registerCommands([
+			{ id: 'go-feed', title: 'Family feed', group: 'go', keys: 'g f', run: () => goto('/feed') },
+			{ id: 'go-journal', title: 'My journal (private)', group: 'go', keys: 'g j', run: () => goto('/journal') },
+			{ id: 'go-family', title: 'Family, groups & invites', hint: 'people household share', group: 'go', run: () => goto('/family') },
+			{ id: 'go-account', title: 'My account', hint: 'password name', group: 'go', run: () => goto('/account') },
+			{ id: 'sign-out', title: 'Sign out', group: 'help', run: signOut },
 			{ id: 'go-notes', title: 'Go to all notes', group: 'go', keys: 'g n', run: () => goto('/notes') },
 			{ id: 'go-search', title: 'Open search page', group: 'go', keys: 'g s', run: () => goto('/search') },
 			{ id: 'go-read', title: 'Back to reading', group: 'go', keys: 'g r', run: backToReading },
@@ -45,8 +53,8 @@
 				hint: v.short_title,
 				run: () => goto(chapterHref(v.slug, v.books[0].slug, 1))
 			}))
-		])
-	);
+		]);
+	});
 
 	// Global keys. ⌘K / Ctrl+K works even while typing; the rest don't.
 	let gPressed = 0;
@@ -57,7 +65,7 @@
 			return;
 		}
 		const t = /** @type {HTMLElement} */ (e.target);
-		if (e.metaKey || e.ctrlKey || e.altKey || palette.open || palette.help) return;
+		if (data.public || e.metaKey || e.ctrlKey || e.altKey || palette.open || palette.help) return;
 		if (t.closest('input, textarea, select, [contenteditable="true"]')) return;
 		if (e.key === '/') {
 			e.preventDefault();
@@ -76,6 +84,8 @@
 			else if (e.key === 'v') goto('/split');
 			else if (e.key === 'g') goto('/graph');
 			else if (e.key === 'r') backToReading();
+			else if (e.key === 'f') goto('/feed');
+			else if (e.key === 'j') goto('/journal');
 		}
 	}
 
@@ -92,8 +102,11 @@
 	});
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onclick={(e) => { if (!(/** @type {HTMLElement} */ (e.target)).closest('.account')) menuOpen = false; }} />
 
+{#if data.public}
+	{@render children()}
+{:else}
 <div class="shell">
 	<header class="top">
 		<button class="icon menu" aria-label="Open library" onclick={() => (reader.sidebarOpen = true)}>
@@ -117,6 +130,24 @@
 		<button class="icon search" aria-label="Search" onclick={() => openPalette()}>
 			<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
 		</button>
+		{#if session.me}
+			<div class="account">
+				<button class="avatar mono" aria-label="Account menu for {session.me.name}" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>{session.me.initials}</button>
+				{#if menuOpen}
+					<div class="acct-menu" role="menu">
+						<div class="who">
+							<strong>{session.me.name}</strong>
+							<span class="mono">@{session.me.username} · {session.me.household}{session.me.role === 'admin' ? ' · admin' : ''}</span>
+						</div>
+						<a role="menuitem" href="/feed" onclick={() => (menuOpen = false)}>Family feed <span class="mono">g f</span></a>
+						<a role="menuitem" href="/journal" onclick={() => (menuOpen = false)}>Journal <span class="mono">g j</span></a>
+						<a role="menuitem" href="/family" onclick={() => (menuOpen = false)}>Family & groups</a>
+						<a role="menuitem" href="/account" onclick={() => (menuOpen = false)}>Account</a>
+						<button role="menuitem" onclick={signOut}>Sign out</button>
+					</div>
+				{/if}
+			</div>
+		{/if}
 	</header>
 
 	<div class="body">
@@ -133,6 +164,7 @@
 <SuggestPopup />
 <CommandPalette />
 <ShortcutsHelp />
+{/if}
 
 <style>
 	.shell { height: 100dvh; display: flex; flex-direction: column; }
@@ -199,6 +231,47 @@
 		color: var(--text-muted);
 		cursor: pointer;
 	}
+	.account { position: relative; }
+	.avatar {
+		width: 36px;
+		height: 36px;
+		border-radius: 50%;
+		border: 1px solid var(--accent-line);
+		background: var(--accent-dim);
+		color: var(--accent);
+		font-size: 12px;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.avatar:hover { border-color: var(--accent); }
+	.acct-menu {
+		position: absolute;
+		right: 0;
+		top: 44px;
+		z-index: 50;
+		width: 240px;
+		background: var(--bg-raised);
+		border: 1px solid var(--border-strong);
+		border-radius: 8px;
+		padding: 6px;
+		box-shadow: 0 12px 32px #0008;
+	}
+	.acct-menu .who { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 10px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+	.acct-menu .who span { font-size: 11px; color: var(--text-faint); }
+	.acct-menu a, .acct-menu button {
+		all: unset;
+		box-sizing: border-box;
+		display: flex;
+		justify-content: space-between;
+		width: 100%;
+		padding: 8px 10px;
+		border-radius: 4px;
+		font-size: 14px;
+		color: var(--text-muted);
+		cursor: pointer;
+	}
+	.acct-menu a span { font-size: 11px; color: var(--text-faint); }
+	.acct-menu a:hover, .acct-menu button:hover, .acct-menu a:focus-visible, .acct-menu button:focus-visible { background: var(--surface-hover); color: var(--text); }
 	.body { flex: 1; display: flex; min-height: 0; }
 	.main { flex: 1; min-width: 0; overflow-y: auto; }
 	@media (max-width: 900px) {

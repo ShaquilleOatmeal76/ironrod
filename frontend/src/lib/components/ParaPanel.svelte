@@ -45,8 +45,8 @@
 		}
 	});
 
-	async function addNote(html) {
-		await api.createParaNote(html, paraId);
+	async function addNote(html, share) {
+		await api.createParaNote(html, paraId, share);
 		refreshProgress();
 		changed();
 	}
@@ -135,7 +135,7 @@
 					<div class="link-top">
 						<a class="mono ref" href={refHref(l.other)}>{l.other.label}</a>
 						<span class="grow"></span>
-						<button class="mini" aria-label="Remove link to {l.other.label}" onclick={() => removeLink(l.id)}>remove</button>
+						{#if l.mine === false}<span class="by mono">{l.author?.name}</span>{:else}<button class="mini" aria-label="Remove link to {l.other.label}" onclick={() => removeLink(l.id)}>remove</button>{/if}
 					</div>
 					<a class="snippet" href={refHref(l.other)}>{l.other.text}</a>
 					<div class="mono why">↳ {l.label}</div>
@@ -146,7 +146,7 @@
 
 	{#if tab === 'notes'}
 		<div class="composer-wrap">
-			<NoteEditor onsave={addNote} focusSignal={composerFocus} autofocus={composerFocus > 0} saveLabel="Save note" footer="visible: household" />
+			<NoteEditor onsave={addNote} focusSignal={composerFocus} autofocus={composerFocus > 0} saveLabel="Save note" sharing />
 		</div>
 	{/if}
 </section>
@@ -191,4 +191,5 @@
 	.why { margin-top: 6px; font-size: 11px; color: var(--text-faint); }
 	.mini { border: 0; background: none; color: var(--text-faint); font: 11px var(--font-mono); padding: 4px 6px; border-radius: 4px; cursor: pointer; }
 	.mini:hover { color: var(--hl-promise); background: var(--surface-hover); }
+	.by { font-size: 11px; color: var(--hl-doctrine); }
 </style>

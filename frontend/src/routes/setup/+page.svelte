@@ -1,0 +1,56 @@
+<script>
+	import { api } from '#lib/api.js';
+	import AuthCard from '#lib/components/AuthCard.svelte';
+
+	let display_name = $state('');
+	let username = $state('');
+	let password = $state('');
+	let confirm = $state('');
+	let household = $state('');
+	let error = $state('');
+	let busy = $state(false);
+
+	// suggest a username from the name
+	let touched = $state(false);
+	$effect(() => {
+		if (!touched) username = display_name.trim().toLowerCase().split(/\s+/)[0]?.replace(/[^a-z0-9._-]/g, '') ?? '';
+	});
+
+	async function submit(e) {
+		e.preventDefault();
+		if (password !== confirm) return (error = 'The passwords don’t match');
+		busy = true;
+		error = '';
+		try {
+			const body = { display_name: display_name.trim(), username: username.trim(), password, household: household.trim() || 'My household' };
+			await api.setup(body);
+			await api.login(body.username, password);
+			window.location.href = '/';
+		} catch (err) {
+			error = err.message;
+			busy = false;
+		}
+	}
+</script>
+
+<svelte:head><title>Set up · Iron Rod</title></svelte:head>
+
+<AuthCard title="Set up Iron Rod" subtitle="Create the first account. It becomes the admin, and any notes, highlights and plans already here become yours.">
+	<form onsubmit={submit}>
+		<label>Your name<input bind:value={display_name} autocomplete="name" required maxlength="60" /></label>
+		<label>
+			Username
+			<input bind:value={username} oninput={() => (touched = true)} autocomplete="username" autocapitalize="none" spellcheck="false" required pattern="[a-z0-9][a-z0-9._\-]{'{'}1,31{'}'}" />
+			<span class="hint">lowercase letters, numbers, . _ -</span>
+		</label>
+		<label>Household name<input bind:value={household} placeholder="e.g. The Bigelows" maxlength="60" /></label>
+		<label>
+			Password
+			<input type="password" bind:value={password} autocomplete="new-password" required minlength="10" />
+			<span class="hint">at least 10 characters; a short phrase works well</span>
+		</label>
+		<label>Confirm password<input type="password" bind:value={confirm} autocomplete="new-password" required /></label>
+		{#if error}<p class="error" role="alert">{error}</p>{/if}
+		<button type="submit" disabled={busy}>{busy ? 'Setting up…' : 'Create admin account'}</button>
+	</form>
+</AuthCard>

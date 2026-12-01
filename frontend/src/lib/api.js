@@ -6,11 +6,19 @@
  * @param {{ method?: string, body?: any }} [opts]
  */
 async function request(f, path, { method = 'GET', body = undefined } = {}) {
+	const headers = { 'x-ironrod': '1' };
+	if (body !== undefined) headers['content-type'] = 'application/json';
 	const res = await f(`/api${path}`, {
 		method,
-		headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
-		body: body !== undefined ? JSON.stringify(body) : undefined
+		headers,
+		body: body !== undefined ? JSON.stringify(body) : undefined,
+		credentials: 'same-origin'
 	});
+	if (res.status === 401 && !path.startsWith('/auth/') && typeof window !== 'undefined') {
+		// signed out (or the session expired): go sign in, then come back here
+		const here = window.location.pathname + window.location.search + window.location.hash;
+		if (!window.location.pathname.startsWith('/login')) window.location.href = `/login?next=${encodeURIComponent(here)}`;
+	}
 	if (!res.ok) {
 		let detail = res.statusText;
 		try {
@@ -36,6 +44,47 @@ export const api = {
 	chapter: (volume, book, chapter, f = fetch) => get(f, `/read/${volume}/${book}/${chapter}`),
 	health: (f = fetch) => get(f, '/health'),
 
+	// accounts
+	authStatus: (f = fetch) => get(f, '/auth/status'),
+	setup: (body) => request(fetch, '/auth/setup', { method: 'POST', body }),
+	login: (username, password) => request(fetch, '/auth/login', { method: 'POST', body: { username, password } }),
+	logout: () => request(fetch, '/auth/logout', { method: 'POST', body: {} }),
+	me: () => get(fetch, '/me'),
+	updateProfile: (display_name) => request(fetch, '/me', { method: 'PATCH', body: { display_name } }),
+	changePassword: (current, next) => request(fetch, '/me/password', { method: 'POST', body: { current, new: next } }),
+	people: () => get(fetch, '/people'),
+	createHousehold: (name) => request(fetch, '/households', { method: 'POST', body: { name } }),
+	renameHousehold: (id, name) => request(fetch, `/households/${id}`, { method: 'PATCH', body: { name } }),
+	invites: () => get(fetch, '/invites'),
+	createInvite: (household_id, max_uses = 5, note = null) => request(fetch, '/invites', { method: 'POST', body: { household_id, max_uses, note } }),
+	revokeInvite: (id) => request(fetch, `/invites/${id}`, { method: 'DELETE' }),
+	inviteInfo: (token) => get(fetch, `/join/${token}`),
+	join: (token, body) => request(fetch, `/join/${token}`, { method: 'POST', body }),
+	adminUpdateUser: (id, body) => request(fetch, `/admin/users/${id}`, { method: 'PATCH', body }),
+	adminResetPassword: (id) => request(fetch, `/admin/users/${id}/reset-password`, { method: 'POST', body: {} }),
+	groups: () => get(fetch, '/groups'),
+	createGroup: (name, member_ids) => request(fetch, '/groups', { method: 'POST', body: { name, member_ids } }),
+	updateGroup: (id, name, member_ids) => request(fetch, `/groups/${id}`, { method: 'PUT', body: { name, member_ids } }),
+	deleteGroup: (id) => request(fetch, `/groups/${id}`, { method: 'DELETE' }),
+
+	// sharing & feed
+	setNoteSharing: (id, visibility, group_ids) => request(fetch, `/notes/${id}`, { method: 'PATCH', body: { visibility, group_ids } }),
+	feed: (before = null) => get(fetch, `/feed?${qs({ before })}`),
+	comments: (noteId) => get(fetch, `/notes/${noteId}/comments`),
+	addComment: (noteId, body) => request(fetch, `/notes/${noteId}/comments`, { method: 'POST', body: { body } }),
+	deleteComment: (id) => request(fetch, `/comments/${id}`, { method: 'DELETE' }),
+	react: (noteId, emoji) => request(fetch, `/notes/${noteId}/reactions`, { method: 'POST', body: { emoji } }),
+
+	// journal
+	journalSetup: (password) => request(fetch, '/journal/setup', { method: 'POST', body: { password } }),
+	journalUnlock: (password, recovery_key = null) => request(fetch, '/journal/unlock', { method: 'POST', body: { password, recovery_key } }),
+	journalLock: () => request(fetch, '/journal/lock', { method: 'POST', body: {} }),
+	journalRecovery: (password) => request(fetch, '/journal/recovery-key', { method: 'POST', body: { password } }),
+	journalDays: (month = null) => get(fetch, `/journal/days?${qs({ month })}`),
+	journalEntry: (day) => get(fetch, `/journal/${day}`),
+	journalSave: (day, html) => request(fetch, `/journal/${day}`, { method: 'PUT', body: { html } }),
+	journalSearch: (q) => get(fetch, `/journal/search?${qs({ q })}`),
+
 	// search (command palette + search page)
 	search: (q, params = {}) => get(fetch, `/search?${qs({ q, ...params })}`),
 
@@ -50,9 +99,9 @@ export const api = {
 		request(fetch, '/highlights', { method: 'PUT', body: { start_verse_id: start, end_verse_id: end, color } }),
 
 	notes: (params = {}) => get(fetch, `/notes?${qs(params)}`),
-	createNote: (body_html, start = null, end = null) =>
-		request(fetch, '/notes', { method: 'POST', body: { body_html, start_verse_id: start, end_verse_id: end } }),
-	updateNote: (id, body_html) => request(fetch, `/notes/${id}`, { method: 'PATCH', body: { body_html } }),
+	createNote: (body_html, start = null, end = null, sharing = {}) =>
+		request(fetch, '/notes', { method: 'POST', body: { body_html, start_verse_id: start, end_verse_id: end, ...sharing } }),
+	updateNote: (id, body_html, sharing = {}) => request(fetch, `/notes/${id}`, { method: 'PATCH', body: { body_html, ...sharing } }),
 	deleteNote: (id) => request(fetch, `/notes/${id}`, { method: 'DELETE' }),
 	tags: (q = '') => get(fetch, `/tags?${qs({ q })}`),
 
@@ -71,7 +120,7 @@ export const api = {
 	deleteDoc: (id) => request(fetch, `/docs/${id}`, { method: 'DELETE' }),
 	para: (id) => get(fetch, `/paras/${id}`),
 	setParaHighlight: (para_id, color) => request(fetch, '/para-highlights', { method: 'PUT', body: { para_id, color } }),
-	createParaNote: (body_html, para_id) => request(fetch, '/notes', { method: 'POST', body: { body_html, para_id } }),
+	createParaNote: (body_html, para_id, sharing = {}) => request(fetch, '/notes', { method: 'POST', body: { body_html, para_id, ...sharing } }),
 	createParaLink: (para_id, { to = null, start = null, end = null, label = 'related' }) =>
 		request(fetch, '/para-links', { method: 'POST', body: { para_id, to, start_verse_id: start, end_verse_id: end, label } }),
 	deleteParaLink: (id) => request(fetch, `/para-links/${id}`, { method: 'DELETE' }),

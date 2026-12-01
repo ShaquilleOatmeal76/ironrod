@@ -4,6 +4,7 @@ Dates come from the browser (`today=YYYY-MM-DD`) because "today" depends on
 where you are, and the server's clock is usually UTC.
 """
 
+import json
 import math
 from datetime import date, timedelta
 
@@ -96,12 +97,46 @@ def mark_read(body: ReadIn, conn=Depends(get_conn), user_id=Depends(get_user_id)
                     p["kind"] == "cfm" and any(cid in _lesson_chapters(conn, l["id"]) for l in _cfm_lessons(conn, p["cfm_year"])))
                 if in_plan:
                     conn.execute("INSERT OR IGNORE INTO plan_done VALUES (?, ?, ?)", (p["id"], cid, body.today))
+            _milestones(conn, user_id, cid, date.fromisoformat(body.today))
         else:
             conn.execute("DELETE FROM reading_log WHERE owner_id = ? AND chapter_id = ? AND read_on = ?",
                          (user_id, cid, body.today))
             conn.execute("DELETE FROM plan_done WHERE chapter_id = ? AND done_on = ? AND plan_id IN"
                          " (SELECT id FROM plans WHERE owner_id = ?)", (cid, body.today, user_id))
     return chapter_status(body.volume, body.book, body.chapter, body.today, conn, user_id)
+
+
+def _milestone(conn, user_id, key: str, label: str):
+    """Record a milestone for the family feed, once per key."""
+    if conn.execute("SELECT 1 FROM activity WHERE actor_id = ? AND verb = 'milestone' AND json_extract(detail, '$.key') = ?",
+                    (user_id, key)).fetchone():
+        return
+    conn.execute("INSERT INTO activity (actor_id, verb, detail) VALUES (?, 'milestone', ?)",
+                 (user_id, json.dumps({"key": key, "label": label})))
+
+
+def _milestones(conn, user_id, chapter_id, today: date):
+    b = conn.execute("SELECT b.id, b.title FROM chapters c JOIN books b ON b.id = c.book_id WHERE c.id = ?",
+                     (chapter_id,)).fetchone()
+    total, read = conn.execute(
+        "SELECT (SELECT COUNT(*) FROM chapters WHERE book_id = ?),"
+        " (SELECT COUNT(DISTINCT r.chapter_id) FROM reading_log r JOIN chapters c ON c.id = r.chapter_id"
+        "  WHERE r.owner_id = ? AND c.book_id = ?)", (b["id"], user_id, b["id"])).fetchone()
+    if total > 1 and read >= total:
+        title = "D&C" if b["title"] == "Doctrine and Covenants" else b["title"]
+        _milestone(conn, user_id, f"book:{b['id']}:{today.year}", f"finished {title}")
+    days = {r[0] for r in conn.execute("SELECT DISTINCT read_on FROM reading_log WHERE owner_id = ?", (user_id,))}
+    streak, d = 0, today
+    while d.isoformat() in days:
+        streak += 1
+        d -= timedelta(days=1)
+    if streak in (7, 30, 100, 365):
+        _milestone(conn, user_id, f"streak:{streak}:{today.isoformat()}", f"hit a {streak}-day reading streak")
+    for p in conn.execute("SELECT id, title, first_chapter_id, last_chapter_id FROM plans"
+                          " WHERE owner_id = ? AND kind = 'range' AND archived = 0", (user_id,)).fetchall():
+        done = conn.execute("SELECT COUNT(*) FROM plan_done WHERE plan_id = ?", (p["id"],)).fetchone()[0]
+        if done >= p["last_chapter_id"] - p["first_chapter_id"] + 1:
+            _milestone(conn, user_id, f"plan:{p['id']}", f"finished the plan \u201c{p['title']}\u201d")
 
 
 @router.get("/read-log/{volume}/{book}/{chapter}")

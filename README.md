@@ -1,7 +1,8 @@
 # Iron Rod
 
-A self-hosted scripture study app: read the standard works, mark them up,
-link verses to talks, and keep study plans. It runs on your own server, and your
+A self-hosted scripture study app for a family: read the standard works, mark
+them up, link verses to talks, keep study plans, share notes with each other
+and keep a private, encrypted journal. It runs on your own server, and your
 notes stay on your server.
 
 > Dark, keyboard-friendly, and built to feel like a power tool.
@@ -16,7 +17,7 @@ notes stay on your server.
 | 4 | Talks & more: conference, BYU speeches, Come Follow Me, split view | ✅ done |
 | 5 | Plans & goals: reading plans, tracker | ✅ done |
 | 6 | Polish: graph view, phone layout, installable web app, offline reading | ✅ done |
-| next | Family accounts, sharing groups, private journal | |
+| 7 | Family: accounts & invites, sharing (household / groups), feed with comments & reactions, encrypted journal | ✅ done |
 | later | Store app (Capacitor wrapper): notifications, App Store/TestFlight | |
 
 ## Run it (Docker)
@@ -31,8 +32,17 @@ Open `http://<your-server>:8642`, or set up HTTPS over Tailscale so it can be
 installed as an app on phones: see **[docs/ACCESS.md](docs/ACCESS.md)**. On first start it downloads the scripture
 data (~8 MB) and loads it into `./data/ironrod.db`. That takes a few seconds.
 
-**Back up `./data/`.** That folder is your whole library: notes, highlights,
-plans.
+**First visit:** the app asks you to create the first account. That account is
+the admin. Then invite your family from **Family → Invite someone**. How
+accounts, sharing and the journal work: **[docs/ACCOUNTS.md](docs/ACCOUNTS.md)**.
+
+> **Upgrading from before accounts?** Pull, rebuild, open the app and run the
+> setup screen. Everything already in the database (notes, highlights, links,
+> plans) becomes the new admin's. Existing notes are shared with your household
+> by default; change any of them to "Only me" from the note's edit button.
+
+**Back up `./data/`.** That folder is your whole library: everyone's notes,
+highlights, plans and (encrypted) journals.
 
 To update later:
 
@@ -128,6 +138,15 @@ A few ideas worth knowing:
   streak and a six-month heatmap. Press `m` at the end of a chapter to mark it read.
 - **Graph:** everything you've connected, as a web you can explore.
 - **Command palette** (⌘K) and full-text search over scripture, talks and notes.
+- **Family:** username/password accounts, invite links, households, and
+  groups that reach across households (e.g. "Siblings"). Every note is
+  *Only me*, *your household*, or *chosen groups*. Highlights and plans stay
+  personal.
+- **Family feed:** shared notes, links and milestones (finished a book, 30-day
+  streak…) from the people you share with, with comments and reactions.
+- **Journal:** one entry per day with the same rich editor, encrypted at rest
+  (AES-256-GCM) with a key only your password or recovery key can unlock.
+  Admins can't read it.
 - **Installable web app:** works on phones with a bottom tab bar, installs to
   the home screen over HTTPS, and keeps what you've read available offline.
 
@@ -173,6 +192,20 @@ speech pages; if either site changes its markup, the parsers in
 | GET/POST/DELETE | `/api/plans`, `/api/plans/preview`, `/api/plans/{id}` | reading plans |
 | GET | `/api/stats` · PUT `/api/goals` | streak, week, goals, heatmap |
 | GET | `/api/graph?verse_id=&para_id=&depth=` | the study graph |
+| GET · POST | `/api/auth/status` · `/api/auth/setup` · `/api/auth/login` · `/api/auth/logout` | sign-in |
+| GET/PATCH · POST | `/api/me` · `/api/me/password` | your account |
+| GET | `/api/people` · `/api/groups` (POST/PUT/DELETE) | households & groups |
+| POST/GET/DELETE | `/api/invites` · GET/POST `/api/join/{token}` | invite links (admin) |
+| PATCH · POST | `/api/admin/users/{id}` · `/api/admin/users/{id}/reset-password` | admin tools |
+| GET | `/api/feed?before=` | family feed |
+| GET/POST · DELETE | `/api/notes/{id}/comments` · `/api/comments/{id}` | comments |
+| POST | `/api/notes/{id}/reactions` | toggle a reaction |
+| POST | `/api/journal/setup` · `/unlock` · `/lock` · `/recovery-key` | journal key |
+| GET · GET/PUT | `/api/journal/days` · `/api/journal/search` · `/api/journal/{day}` | journal entries |
+
+Everything except `/api/auth/*`, `/api/join/*` and `/api/health` needs a
+signed-in session, and every change (POST/PUT/PATCH/DELETE) must send the
+header `x-ironrod: 1` (a CSRF guard; the web app does this for you).
 
 Interactive docs: `http://<server>:8642/docs`
 
@@ -193,6 +226,7 @@ Press `?` in the app for the full list.
 | `m` | mark the chapter as read |
 | `s` | (in a talk) open it in split view |
 | `g` then `p` / `t` / `v` / `g` | plans · talks & lessons · split view · graph |
+| `g` then `f` / `j` | family feed · journal |
 | `g` then `n` | all notes |
 | `g` then `s` | search page |
 | `g` then `r` | back to reading |

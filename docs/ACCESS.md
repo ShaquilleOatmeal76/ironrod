@@ -50,24 +50,34 @@ Once installed it opens full screen from its own icon. Chapters, talks and the
 library you've opened stay readable offline; notes and highlights need the
 server.
 
-## 3. Family outside your house (later)
+## 3. Family outside your house
 
-Two options:
+Iron Rod now has its own accounts, so the question is only *how family reach
+the server*. Options, simplest first:
 
-- **Invite them to your tailnet** (Tailscale → Users → Invite). Easiest today;
-  each person installs the Tailscale app once.
+- **Invite them to your tailnet** (Tailscale → Users → Invite, or share just
+  this machine with them). Each person installs the Tailscale app once, then
+  opens `https://minas-tirith.<tailnet>.ts.net:8443` and signs in with the
+  Iron Rod account their invite link created. Best for now: nothing is exposed
+  to the internet.
 - **Cloudflare Tunnel + Cloudflare Access** with your own domain, e.g.
-  `ironrod.bigelow.family`. No app to install; family sign in with an emailed
-  code. Your home IP stays hidden and no router ports are opened.
+  `ironrod.bigelow.family`. No app to install: Cloudflare checks an emailed
+  code first, then Iron Rod asks for their username and password. Your home
+  IP stays hidden and no router ports are opened. Good when grandparents
+  don't want another app.
+- **A small VPS** if it ever grows past family.
 
-> Don't expose Iron Rod to the public internet before family accounts exist.
-> Right now there are no logins inside Iron Rod itself, so anyone who can reach
-> it can read and edit. Tailscale (or Cloudflare Access in front) is what keeps
-> it private.
+> Even with accounts, keep a door in front (Tailscale or Cloudflare Access).
+> Two locks are better than one, and it keeps bots from ever seeing the
+> sign-in page. The sign-in page does throttle guesses (5 misses per 10
+> minutes per username and IP).
+
+Invite links contain the server address you were using when you made them, so
+make them from the address family will actually use.
 
 ## Backups
 
-Everything you write lives in `./data/ironrod.db` next to `docker-compose.yml`.
+Everything everyone writes lives in `./data/ironrod.db` next to `docker-compose.yml`.
 A simple nightly copy (SQLite-safe, works while the app runs):
 
 ```bash

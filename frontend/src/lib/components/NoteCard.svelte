@@ -2,9 +2,18 @@
 	import { goto } from '$app/navigation';
 	import { api, refHref, paraHref } from '#lib/api.js';
 	import NoteEditor from './NoteEditor.svelte';
+	import NoteSocial from './NoteSocial.svelte';
 
-	/** @type {{ note: any, showAnchor?: boolean, onchanged?: () => void }} */
-	let { note, showAnchor = false, onchanged } = $props();
+	/** @type {{ note: any, showAnchor?: boolean, social?: boolean, onchanged?: () => void }} */
+	let { note, showAnchor = false, social = true, onchanged } = $props();
+
+	// older callers / mentions may not carry the sharing fields
+	const mine = $derived(note.mine ?? true);
+	const shareLabel = $derived(
+		note.visibility === 'private' ? '🔒 only you'
+		: note.visibility === 'selected' ? (note.groups ?? []).map((g) => g.name).join(', ') || 'groups'
+		: null
+	);
 
 	let editing = $state(false);
 	let confirmDelete = $state(false);
@@ -31,8 +40,8 @@
 		}
 	}
 
-	async function save(html) {
-		await api.updateNote(note.id, html);
+	async function save(html, share) {
+		await api.updateNote(note.id, html, share);
 		editing = false;
 		onchanged?.();
 	}
@@ -50,7 +59,7 @@
 
 <article class="card">
 	<header>
-		<span class="who mono">you</span>
+		<span class="who mono" class:other={!mine}>{mine ? 'you' : (note.author?.name ?? 'someone')}</span>
 		<span class="meta mono">· {when(note.updated_at)}</span>
 		{#if note.relation === 'mentions' && note.anchor}
 			<span class="meta mono">· mentioned in a note on</span>
@@ -60,15 +69,25 @@
 		{:else if showAnchor && note.para}
 			<a class="anchor mono talk" href={paraHref(note.para)}>{note.para.doc_title} ¶{note.para.position}</a>
 		{/if}
+		{#if shareLabel}<span class="vis mono" title="Who can see this">{shareLabel}</span>{/if}
 		<span class="grow"></span>
-		{#if !editing && note.relation !== 'mentions'}
+		{#if !editing && mine && note.relation !== 'mentions'}
 			<button class="mini" onclick={() => (editing = true)}>edit</button>
 			<button class="mini" class:danger={confirmDelete} onclick={remove}>{confirmDelete ? 'sure?' : 'delete'}</button>
 		{/if}
 	</header>
 
 	{#if editing}
-		<NoteEditor html={note.html} saveLabel="Update" autofocus onsave={save} oncancel={() => (editing = false)} />
+		<NoteEditor
+			html={note.html}
+			saveLabel="Update"
+			autofocus
+			sharing
+			visibility={note.visibility ?? 'household'}
+			groupIds={(note.groups ?? []).map((g) => g.id)}
+			onsave={save}
+			oncancel={() => (editing = false)}
+		/>
 	{:else}
 		<!-- note.html was sanitized by the server (allowlist), so it is safe to render -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -77,6 +96,9 @@
 			<div class="tags">
 				{#each note.tags as t}<a class="tag mono" href="/notes?tag={encodeURIComponent(t)}">#{t}</a>{/each}
 			</div>
+		{/if}
+		{#if social && note.visibility && note.visibility !== 'private' && note.relation !== 'mentions'}
+			<NoteSocial {note} />
 		{/if}
 	{/if}
 </article>
@@ -96,6 +118,14 @@
 		margin-bottom: 8px;
 	}
 	.who { font-size: 12px; font-weight: 600; color: var(--accent); }
+	.who.other { color: var(--hl-doctrine); }
+	.vis {
+		font-size: 10px;
+		color: var(--text-faint);
+		border: 1px solid var(--border-strong);
+		border-radius: 10px;
+		padding: 1px 7px;
+	}
 	.meta { font-size: 11px; color: var(--text-faint); }
 	.anchor { font-size: 12px; color: var(--hl-doctrine); text-decoration: none; }
 	.anchor:hover { text-decoration: underline; }

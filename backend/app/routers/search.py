@@ -12,7 +12,8 @@ import sqlite3
 
 from fastapi import APIRouter, Depends, Query
 
-from app.deps import get_conn, get_refs
+from app.deps import get_conn, get_refs, get_user_id
+from app.visibility import note_visible, person
 from app.search import MARK_END, MARK_START, fts_query, marks_to_parts
 
 router = APIRouter(prefix="/api", tags=["search"])
@@ -46,20 +47,23 @@ def _verses(conn, match, scope, limit, offset):
     return {"total": total, "items": items}
 
 
-def _notes(conn, refs, match, limit, offset):
-    total = conn.execute("SELECT COUNT(*) FROM notes_fts WHERE notes_fts MATCH ?", (match,)).fetchone()[0]
+def _notes(conn, refs, match, limit, offset, me):
+    vis, vargs = note_visible("n", me)
+    total = conn.execute(f"SELECT COUNT(*) FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid"
+                         f" WHERE notes_fts MATCH ? AND {vis}", (match, *vargs)).fetchone()[0]
     rows = conn.execute(
-        "SELECT n.id, n.start_verse_id, n.end_verse_id, n.updated_at,"
+        "SELECT n.id, n.owner_id, n.start_verse_id, n.end_verse_id, n.updated_at,"
         f" snippet(notes_fts, 0, '{MARK_START}', '{MARK_END}', '…', 14) AS snip"
-        " FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid WHERE notes_fts MATCH ?"
+        f" FROM notes_fts JOIN notes n ON n.id = notes_fts.rowid WHERE notes_fts MATCH ? AND {vis}"
         " ORDER BY bm25(notes_fts), n.updated_at DESC LIMIT ? OFFSET ?",
-        (match, limit, offset)).fetchall()
+        (match, *vargs, limit, offset)).fetchall()
     items = []
     for r in rows:
         tags = [t[0] for t in conn.execute(
             "SELECT t.name FROM note_tags nt JOIN tags t ON t.id = nt.tag_id WHERE nt.note_id = ?", (r["id"],))]
         items.append({
             "id": r["id"], "parts": marks_to_parts(r["snip"]), "tags": tags, "updated_at": r["updated_at"],
+            "author": person(conn, r["owner_id"]) if r["owner_id"] != me else None,
             "anchor": refs.describe(r["start_verse_id"], r["end_verse_id"]) if r["start_verse_id"] else None,
         })
     return {"total": total, "items": items}
@@ -87,6 +91,7 @@ def search(
     offset: int = Query(0, ge=0),
     conn: sqlite3.Connection = Depends(get_conn),
     refs=Depends(get_refs),
+    user_id: int = Depends(get_user_id),
 ):
     want = set(kinds.split(","))
     q = q.strip()
@@ -107,9 +112,10 @@ def search(
     if "tags" in want:
         name = q.lstrip("#")
         if name:
+            vis, vargs = note_visible("n", user_id)
             out["tags"] = [{"name": r[0], "count": r[1]} for r in conn.execute(
-                "SELECT t.name, COUNT(nt.note_id) FROM tags t JOIN note_tags nt ON nt.tag_id = t.id"
-                " WHERE t.name LIKE ? GROUP BY t.id ORDER BY COUNT(nt.note_id) DESC LIMIT 5", (name + "%",))]
+                "SELECT t.name, COUNT(n.id) FROM tags t JOIN note_tags nt ON nt.tag_id = t.id JOIN notes n ON n.id = nt.note_id"
+                f" WHERE t.name LIKE ? AND {vis} GROUP BY t.id ORDER BY COUNT(n.id) DESC LIMIT 5", (name + "%", *vargs))]
 
     match = fts_query(q.lstrip("#"))
     if match:
@@ -117,7 +123,7 @@ def search(
             if "verses" in want:
                 out["verses"] = _verses(conn, match, scope, limit, offset)
             if "notes" in want:
-                out["notes"] = _notes(conn, refs, match, limit, offset)
+                out["notes"] = _notes(conn, refs, match, limit, offset, user_id)
             if "talks" in want:
                 out["talks"] = _talks(conn, match, limit, offset)
         except sqlite3.OperationalError:

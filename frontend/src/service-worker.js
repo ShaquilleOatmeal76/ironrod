@@ -11,6 +11,8 @@
 //   from cache, refreshed in the background, so chapters you've read open offline.
 // - Other API reads try the network first and fall back to the last copy.
 // - Saving (POST/PUT/PATCH/DELETE) always goes to the server.
+// - Sign-in, account and journal requests are never cached, and the data
+//   cache is wiped when someone signs out (see session.svelte.js).
 import { immutable, assets } from '$app/manifest';
 
 const abs = (p) => (p.startsWith('/') ? p : `/${p}`);
@@ -24,6 +26,7 @@ const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self
 const APP = `app-${version}`;
 const DATA = 'data-v1';
 const SHELL = '/index.html';
+const PRIVATE = [/^\/api\/auth\//, /^\/api\/me$/, /^\/api\/journal\//, /^\/api\/invites/, /^\/api\/join\//];
 const STALE_OK = [/^\/api\/read\//, /^\/api\/volumes$/, /^\/api\/docs\/\d+$/, /^\/api\/library$/, /^\/api\/collections\/\d+$/];
 
 sw.addEventListener('install', (event) => {
@@ -77,6 +80,8 @@ sw.addEventListener('fetch', (event) => {
 	}
 
 	if (!url.pathname.startsWith('/api/') || url.pathname === '/api/health') return;
+	// never keep a copy of sign-in state or journal text on the device
+	if (PRIVATE.some((re) => re.test(url.pathname))) return;
 
 	if (STALE_OK.some((re) => re.test(url.pathname))) {
 		event.respondWith(

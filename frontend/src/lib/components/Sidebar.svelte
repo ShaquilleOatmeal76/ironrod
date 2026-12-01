@@ -48,7 +48,7 @@
 		<input type="search" placeholder="filter books…" bind:value={filter} />
 	</label>
 
-	{#each [['/plans', 'Plans', 'g p'], ['/library', 'Talks & lessons', 'g t'], ['/notes', 'All Notes', 'g n'], ['/split', 'Split view', 'g v'], ['/graph', 'Graph', 'g g'], ['/search', 'Search', 'g s']] as [href, label, keys]}
+	{#each [['/feed', 'Family feed', 'g f'], ['/journal', 'Journal', 'g j'], ['/plans', 'Plans', 'g p'], ['/library', 'Talks & lessons', 'g t'], ['/notes', 'All Notes', 'g n'], ['/split', 'Split view', 'g v'], ['/graph', 'Graph', 'g g'], ['/search', 'Search', 'g s']] as [href, label, keys]}
 		<a class="volume notes-link" class:active={page.url.pathname === href} {href} onclick={close}>
 			<span class="dot" aria-hidden="true"></span>
 			<span class="grow">{label}</span>

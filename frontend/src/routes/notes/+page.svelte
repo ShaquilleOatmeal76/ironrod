@@ -12,6 +12,8 @@
 	let tags = $state(/** @type {any[]} */ ([]));
 	let loading = $state(true);
 	let reload = $state(0);
+	// '' = everything you can see, 'me' = yours, 'others' = family's
+	let author = $state('');
 	let timer;
 
 	$effect(() => {
@@ -21,7 +23,7 @@
 
 	// Re-query when the tag filter, search text or data changes.
 	$effect(() => {
-		const params = { tag, q: q.trim(), limit: 200 };
+		const params = { tag, q: q.trim(), author, limit: 200 };
 		reload;
 		clearTimeout(timer);
 		timer = setTimeout(async () => {
@@ -46,8 +48,8 @@
 		goto(url, { reset: false });
 	}
 
-	async function addFree(html) {
-		await api.createNote(html);
+	async function addFree(html, share) {
+		await api.createNote(html, null, null, share);
 		reload++;
 	}
 </script>
@@ -63,8 +65,14 @@
 	<label class="search">
 		<span class="sr-only">Search notes</span>
 		<span class="mono prompt" aria-hidden="true">/</span>
-		<input type="search" bind:value={q} placeholder="search your notes…" />
+		<input type="search" bind:value={q} placeholder="search notes…" />
 	</label>
+
+	<div class="whose" role="radiogroup" aria-label="Whose notes">
+		{#each [['', 'Everyone'], ['me', 'Mine'], ['others', 'Family']] as [v, label]}
+			<button class="mono" class:on={author === v} role="radio" aria-checked={author === v} onclick={() => (author = v)}>{label}</button>
+		{/each}
+	</div>
 
 	{#if tags.length}
 		<div class="tags" aria-label="Filter by tag">
@@ -79,7 +87,7 @@
 
 	<details class="free" open={page.url.hash === '#new'}>
 		<summary class="mono">+ new note (not tied to a verse)</summary>
-		<NoteEditor onsave={addFree} saveLabel="Save note" />
+		<NoteEditor onsave={addFree} saveLabel="Save note" sharing />
 	</details>
 
 	<div class="list">
@@ -118,4 +126,16 @@
 	.free summary:hover { color: var(--text); }
 	.list { display: flex; flex-direction: column; gap: 10px; }
 	.empty { color: var(--text-faint); }
+	.whose { display: flex; gap: 4px; margin: 0 0 14px; }
+	.whose button {
+		height: 30px;
+		padding: 0 12px;
+		border: 1px solid var(--border-strong);
+		border-radius: 15px;
+		background: transparent;
+		color: var(--text-muted);
+		font-size: 12px;
+		cursor: pointer;
+	}
+	.whose button.on { background: var(--accent-dim); border-color: var(--accent-line); color: var(--accent); }
 </style>

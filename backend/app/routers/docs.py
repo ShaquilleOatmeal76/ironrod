@@ -5,7 +5,8 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from app.deps import get_conn, get_refs, get_user_id
+from app.deps import get_conn, get_refs, get_user_id, require_admin
+from app.visibility import household_owned, note_visible, person
 from app.importers import jobs
 
 router = APIRouter(prefix="/api", tags=["docs"])
@@ -76,11 +77,15 @@ def read_doc(doc_id: int, conn=Depends(get_conn), refs=Depends(get_refs), user_i
                 "SELECT para_id, color FROM para_highlights WHERE owner_id = ? AND para_id BETWEEN ? AND ?",
                 (user_id, lo, hi)):
             ann.setdefault(pid, {"highlight": None, "notes": 0, "links": 0})["highlight"] = color
+        vis, vargs = note_visible("n", user_id)
+        hh, hargs = household_owned("l", user_id)
         for pid, n in conn.execute(
-                "SELECT para_id, COUNT(*) FROM notes WHERE para_id BETWEEN ? AND ? GROUP BY para_id", (lo, hi)):
+                f"SELECT para_id, COUNT(*) FROM notes n WHERE para_id BETWEEN ? AND ? AND {vis} GROUP BY para_id",
+                (lo, hi, *vargs)):
             ann.setdefault(pid, {"highlight": None, "notes": 0, "links": 0})["notes"] = n
         for pid, n in conn.execute(
-                "SELECT para_id, COUNT(*) FROM para_links WHERE para_id BETWEEN ? AND ? GROUP BY para_id", (lo, hi)):
+                f"SELECT para_id, COUNT(*) FROM para_links l WHERE para_id BETWEEN ? AND ? AND {hh} GROUP BY para_id",
+                (lo, hi, *hargs)):
             ann.setdefault(pid, {"highlight": None, "notes": 0, "links": 0})["links"] = n
     for p in paras:
         p.update(ann.get(p["id"], {"highlight": None, "notes": 0, "links": 0}))
@@ -102,11 +107,15 @@ def para_details(para_id: int, conn=Depends(get_conn), refs=Depends(get_refs), u
         raise HTTPException(404, "Not found")
     hl = conn.execute("SELECT color FROM para_highlights WHERE owner_id = ? AND para_id = ?",
                       (user_id, para_id)).fetchone()
-    notes = [note_dict(conn, refs, n) for n in conn.execute(
-        "SELECT * FROM notes WHERE para_id = ? ORDER BY created_at DESC", (para_id,))]
-    links = [{"id": l["id"], "label": l["label"], "kind": "verse",
+    vis, vargs = note_visible("n", user_id)
+    hh, hargs = household_owned("l", user_id)
+    notes = [note_dict(conn, refs, n, me=user_id) for n in conn.execute(
+        f"SELECT * FROM notes n WHERE para_id = ? AND {vis} ORDER BY created_at DESC", (para_id, *vargs))]
+    links = [{"id": l["id"], "label": l["label"], "kind": "verse", "mine": l["owner_id"] == user_id,
+              "author": person(conn, l["owner_id"]),
               "other": refs.describe(l["start_verse_id"], l["end_verse_id"])}
-             for l in conn.execute("SELECT * FROM para_links WHERE para_id = ? ORDER BY created_at DESC", (para_id,))]
+             for l in conn.execute(f"SELECT * FROM para_links l WHERE para_id = ? AND {hh} ORDER BY created_at DESC",
+                                   (para_id, *hargs))]
     return {"ref": ref, "highlight": hl[0] if hl else None, "notes": notes, "links": links}
 
 
@@ -158,6 +167,7 @@ def create_para_link(body: ParaLinkIn, conn=Depends(get_conn), refs=Depends(get_
         cur = conn.execute(
             "INSERT INTO para_links (owner_id, para_id, start_verse_id, end_verse_id, label) VALUES (?, ?, ?, ?, ?)",
             (user_id, body.para_id, a, b, label))
+        conn.execute("INSERT INTO activity (actor_id, verb, object_id) VALUES (?, 'para_link', ?)", (user_id, cur.lastrowid))
     return {"id": cur.lastrowid, "label": label, "verse": refs.describe(a, b), "para": para_ref(conn, body.para_id)}
 
 
@@ -192,7 +202,7 @@ class ImportIn(BaseModel):
 
 
 @router.post("/import", status_code=202)
-def start_import(body: ImportIn):
+def start_import(body: ImportIn, _admin=Depends(require_admin)):
     if body.kind in jobs.running_kinds():
         raise HTTPException(409, "That kind of import is already running")
     if body.kind == "conference":
@@ -216,7 +226,7 @@ def import_jobs():
 
 
 @router.delete("/docs/{doc_id}", status_code=204)
-def delete_doc(doc_id: int, conn=Depends(get_conn)):
+def delete_doc(doc_id: int, conn=Depends(get_conn), _admin=Depends(require_admin)):
     with conn:
         conn.execute("DELETE FROM docs WHERE id = ?", (doc_id,))
         conn.execute("DELETE FROM collections WHERE id NOT IN (SELECT collection_id FROM docs)")
