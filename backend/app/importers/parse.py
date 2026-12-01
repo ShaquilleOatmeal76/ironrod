@@ -94,9 +94,10 @@ def church_page(body_html: str) -> dict:
     author = _first(soup, ".author-name")
     role = _first(soup, ".author-role")
     kicker = _first(soup, ".kicker")
+    title_number = _first(soup, ".title-number")
     root = soup.select_one(".body-block") or soup
     return {"title": title, "author": _clean_author(author), "author_role": role,
-            "kicker": kicker, "blocks": blocks(root)}
+            "kicker": kicker, "title_number": title_number, "blocks": blocks(root)}
 
 
 def _clean_author(name: str | None) -> str | None:
@@ -107,7 +108,14 @@ def _clean_author(name: str | None) -> str | None:
 
 # --- Come Follow Me ---------------------------------------------------------------
 def manual_toc(body_html: str) -> list[dict]:
-    """Pages listed in a manual's table of contents: [{uri, title, subtitle}]."""
+    """Pages listed in a manual's table of contents.
+
+    [{uri, title, subtitle, start, end}]. Weekly Come Follow Me lessons look like
+    <li data-date-start="2026-01-05" data-date-end="2026-01-11">
+      <a class="list-tile" href="/study/manual/…/02"><p class="primaryMeta">January 5–11</p>
+      <p class="title">Moses 1; Abraham 3</p></a></li>
+    so the dates come from the <li> when it has them.
+    """
     soup = BeautifulSoup(body_html, "html.parser")
     out, seen = [], set()
     for a in soup.select("a.list-tile, a[href*='/study/manual/']"):
@@ -116,9 +124,31 @@ def manual_toc(body_html: str) -> list[dict]:
             continue
         seen.add(m.group(1))
         title = _first(a, "p.title") or _text(a)
-        subtitle = _first(a, "p.subtitle, p.title-number, p.primary-meta")
-        out.append({"uri": m.group(1), "title": title, "subtitle": subtitle})
+        subtitle = _first(a, "p.primaryMeta, p.primary-meta, p.subtitle, p.title-number")
+        li = a.find_parent("li")
+        start = _iso_date(li.get("data-date-start")) if li else None
+        end = _iso_date(li.get("data-date-end")) if li else None
+        out.append({"uri": m.group(1), "title": title, "subtitle": subtitle, "start": start, "end": end})
     return out
+
+
+def _iso_date(value):
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+def lesson_week(entry: dict, manual_year: int, first_lesson: bool = False):
+    """(start, end, reading) for a table-of-contents entry, or None if it isn't a weekly lesson."""
+    if entry.get("start") and entry.get("end"):
+        return entry["start"], entry["end"], (entry.get("title") or "").strip()
+    sub, title = entry.get("subtitle"), entry.get("title")
+    for text in ([f"{sub}: {title}"] if sub else []) + [title]:
+        wk = parse_week(text, manual_year, first_lesson)
+        if wk:
+            return wk
+    return None
 
 
 _DATE_RANGE = re.compile(

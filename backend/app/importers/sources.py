@@ -102,7 +102,7 @@ def come_follow_me(conn, refs: RefIndex, year: int, report: Report = _noop) -> i
     entries = [e for e in parse.manual_toc(toc["content"]["body"]) if e["uri"].startswith(manual + "/")]
     lessons = []
     for e in entries:
-        wk = parse.parse_week(e["title"], year, first_lesson=not lessons)
+        wk = parse.lesson_week(e, year, first_lesson=not lessons)
         if wk:
             lessons.append((e, wk))
     if not lessons:
@@ -118,10 +118,11 @@ def come_follow_me(conn, refs: RefIndex, year: int, report: Report = _noop) -> i
         if not data:
             continue
         page = parse.church_page(data["content"]["body"])
-        reading, ranges = _reading(refs, [rest, e.get("subtitle"), page.get("kicker"), page["title"],
+        reading, ranges = _reading(refs, [rest, page["title"], e.get("subtitle"), page.get("kicker"),
                                           *[t for _, t in page["blocks"][:4]]])
-        page["title"] = _lesson_title(page["title"], e["title"])
-        page["date_label"] = f"{start:%b} {start.day}–{end:%b} {end.day}"
+        page["title"] = _lesson_title(page.get("title_number"), page["title"], e["title"])
+        page["date_label"] = (f"{start:%b} {start.day}–{end.day}" if start.month == end.month
+                              else f"{start:%b} {start.day}–{end:%b} {end.day}")
         page["published"] = start.isoformat()
         doc_id = save_doc(conn, cid, e["uri"], f"{CHURCH}/study{e['uri']}?lang=eng", page, i + 1,
                           week_start=start.isoformat(), week_end=end.isoformat(), reading=reading)
@@ -147,8 +148,23 @@ def _reading(refs, candidates):
     return None, []
 
 
-def _lesson_title(page_title: str, toc_title: str) -> str:
+_QUOTES = "\"'“”‘’ "
+
+
+def _lesson_title(title_number: str | None, page_title: str, toc_title: str) -> str:
+    """The lesson's theme ("He Delighteth in Mercy") when it has one, else its heading.
+
+    Lesson pages carry 'November 30–December 6: “He Delighteth in Mercy”' in
+    .title-number and the reading ("Micah; Nahum; …") in the <h1>.
+    """
+    if title_number:
+        theme = _WEEK_PREFIX.sub("", title_number).strip().strip(_QUOTES)
+        if theme and not _DATE_ONLY.match(theme):
+            return theme
     return _WEEK_PREFIX.sub("", page_title or toc_title).strip() or toc_title
+
+
+_DATE_ONLY = re.compile(r"^[A-Z][a-z]+ \d{1,2}\s*[\u2013\u2014-]")
 
 
 # --- BYU Speeches -------------------------------------------------------------------

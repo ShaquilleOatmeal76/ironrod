@@ -33,16 +33,36 @@ CONF_TOC = """
 <a href="/study/scriptures/bofm/alma/32">not a talk</a>
 """
 
-CFM_TOC = """
-<a class="list-tile" href="/study/manual/come-follow-me-for-home-and-church-old-testament-2026/title-page?lang=eng"><p class="title">Title Page</p></a>
-<a class="list-tile" href="/study/manual/come-follow-me-for-home-and-church-old-testament-2026/01?lang=eng"><p class="title">December 29–January 4: Introduction</p></a>
-<a class="list-tile" href="/study/manual/come-follow-me-for-home-and-church-old-testament-2026/02?lang=eng"><p class="title">January 5–11: Moses 1; Abraham 3</p></a>
-<a class="list-tile" href="/study/manual/come-follow-me-for-home-and-church-old-testament-2026/03?lang=eng"><p class="title">January 12–18: Genesis 1–2; Moses 2–3</p></a>
-"""
+# Shapes copied (trimmed) from the real content API, December 2026.
+M = "/study/manual/come-follow-me-for-home-and-church-old-testament-2026"
+CFM_TOC = f"""
+<header><h1 class="title">Come, Follow Me—For Home and Church: Old Testament 2026</h1></header>
+<nav class="manifest"><ul class="doc-map">
+<li><h2 class="label"><p class="title">Introductory Materials</p></h2><ul class="doc-map">
+<li data-content-type="chapter"><a href="{M}/001-conversion?lang=eng" class="list-tile"><p class="title">Conversion Is Our Goal</p><img class="thumbnail" alt="x"/></a></li>
+</ul></li>
+<li><h2 class="label"><p class="title">January</p></h2><ul class="doc-map">
+<li data-content-type="chapter"><a href="{M}/01-thoughts?lang=eng" class="list-tile"><p class="primaryMeta">Thoughts to Keep in Mind</p><p class="title">Reading the Old Testament</p></a></li>
+<li data-content-type="chapter" data-date-end="2026-01-04" data-date-start="2025-12-29"><a href="{M}/01?lang=eng" class="list-tile"><p class="primaryMeta">December 29–January 4</p><p class="title">Introduction to the Old Testament</p></a></li>
+<li data-content-type="chapter" data-date-end="2026-01-11" data-date-start="2026-01-05"><a href="{M}/02?lang=eng" class="list-tile"><p class="primaryMeta">January 5–11</p><p class="title">Moses 1; Abraham 3</p></a></li>
+<li data-content-type="chapter" data-date-end="2026-01-18" data-date-start="2026-01-12"><a href="{M}/03?lang=eng" class="list-tile"><p class="primaryMeta">January 12–18</p><p class="title">Genesis 1–2; Moses 2–3; Abraham 4–5</p></a></li>
+</ul></li>
+<li><h2 class="label"><p class="title">Appendixes</p></h2><ul class="doc-map">
+<li data-content-type="chapter"><a href="{M}/53-appendix-a?lang=eng" class="list-tile"><p class="title">Appendix A: For Parents</p></a></li>
+</ul></li></ul></nav>"""
 
-LESSON_HTML = """<header><h1>January 12–18: Genesis 1–2; Moses 2–3</h1>
-<p class="title-number">“In the Beginning God Created the Heaven and the Earth”</p></header>
-<p id="p1">The Creation testifies of God.</p><h2>Ideas for Learning at Home</h2><p id="p2">Read Genesis 1.</p>"""
+
+def lesson_page(dates, theme, reading_html, body):
+    return f"""<p class="reference">“{dates}. ‘{theme}’”</p><header>
+<p class="title-number">{dates}: “{theme}”</p><h1>{reading_html}</h1></header>
+<div class="body-block"><p id="p1">{body}</p><section><header><h2>Ideas for Learning at Home and at Church</h2></header>
+<p id="p2">Read and ponder.</p></section></div>"""
+
+
+LESSON_HTML = lesson_page(
+    "January 12–18", "In the Beginning God Created the Heaven and the Earth",
+    '<a class="scripture-ref" href="/study/scriptures/ot/gen/1">Genesis 1–2</a>; Moses 2–3; Abraham 4–5',
+    "The Creation testifies of God.")
 
 BYU_HTML = """<html><body>
 <h1 class="single-speech__title">Learning by Faith</h1>
@@ -83,6 +103,21 @@ def test_parse_week(title, first, expected):
     assert parse.parse_week(title, 2026, first_lesson=first) == expected
 
 
+def test_manual_toc_reads_real_layout():
+    toc = parse.manual_toc(CFM_TOC)
+    weeks = [(e["uri"].rsplit("/", 1)[1], parse.lesson_week(e, 2026)) for e in toc]
+    lessons = [(slug, wk) for slug, wk in weeks if wk]
+    assert [slug for slug, _ in lessons] == ["01", "02", "03"]       # intro, "thoughts" and appendix skipped
+    assert lessons[0][1] == (date(2025, 12, 29), date(2026, 1, 4), "Introduction to the Old Testament")
+    assert lessons[1][1][2] == "Moses 1; Abraham 3"
+
+
+def test_lesson_week_without_date_attributes():
+    # older manuals: dates only in the text, split across two elements
+    e = {"title": "Moses 1; Abraham 3", "subtitle": "January 5–11", "start": None, "end": None}
+    assert parse.lesson_week(e, 2026) == (date(2026, 1, 5), date(2026, 1, 11), "Moses 1; Abraham 3")
+
+
 def test_byu_parsing():
     s = parse.byu_speech(BYU_HTML)
     assert s["title"] == "Learning by Faith" and s["author"] == "Example Person"
@@ -98,8 +133,10 @@ def imported(client, monkeypatch_module):
         "/general-conference/2024/10/11example": TALK_HTML,
         "/general-conference/2024/10/12other": TALK_HTML.replace("The Seed of Faith", "Second Talk"),
         sources.cfm_manual_uri(2026): CFM_TOC,
-        sources.cfm_manual_uri(2026) + "/01": "<h1>December 29–January 4: Introduction</h1><p>Welcome.</p>",
-        sources.cfm_manual_uri(2026) + "/02": "<h1>January 5–11: Moses 1; Abraham 3</h1><p>Moses saw God.</p>",
+        sources.cfm_manual_uri(2026) + "/01": lesson_page("December 29–January 4", "The Old Testament Testifies of Christ",
+                                                          "Introduction to the Old Testament", "Welcome."),
+        sources.cfm_manual_uri(2026) + "/02": lesson_page("January 5–11", "This Is My Work and My Glory",
+                                                          "Moses 1; Abraham 3", "Moses saw God."),
         sources.cfm_manual_uri(2026) + "/03": LESSON_HTML,
     }
 
@@ -138,8 +175,14 @@ def test_library_and_doc(imported):
 
 def test_cfm_week_and_readings(imported):
     wk = imported.get("/api/cfm/week", params={"on": "2026-01-14"}).json()
-    assert wk["title"] == "Genesis 1–2; Moses 2–3"
-    assert [r["label"] for r in wk["readings"]] == ["Genesis 1–2", "Moses 2–3"]
+    assert wk["title"] == "In the Beginning God Created the Heaven and the Earth"
+    assert wk["reading"] == "Genesis 1–2; Moses 2–3; Abraham 4–5"
+    assert wk["date_label"] == "Jan 12–18" and wk["week_start"] == "2026-01-12"
+    assert [r["label"] for r in wk["readings"]] == ["Genesis 1–2", "Moses 2–3", "Abraham 4–5"]
+    # the first lesson starts in the previous calendar year
+    first = imported.get("/api/cfm/week", params={"on": "2025-12-30"}).json()
+    assert first["title"] == "The Old Testament Testifies of Christ" and first["week_start"] == "2025-12-29"
+    assert first["date_label"] == "Dec 29–Jan 4"
     assert imported.get("/api/cfm/week", params={"on": "2030-01-01"}).json() is None
 
 
