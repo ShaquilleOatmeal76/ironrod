@@ -58,3 +58,15 @@ def is_https(request: Request) -> bool:
     # Tailscale serve and cloudflared both talk plain HTTP to us and say so here.
     # Believing this is harmless: it only decides whether *your own* cookie is HTTPS-only.
     return request.headers.get("x-forwarded-proto") == "https"
+
+
+def describe_device(ua: str | None) -> str:
+    """'Safari on iPhone' from a user-agent string (rough, for recognizing your own devices)."""
+    ua = ua or ""
+    os_ = next((name for key, name in [("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"),
+                                         ("Windows", "Windows"), ("Mac OS X", "Mac"), ("CrOS", "Chromebook"),
+                                         ("Linux", "Linux")] if key in ua), "unknown device")
+    browser = next((name for key, name in [("Edg/", "Edge"), ("Firefox/", "Firefox"), ("CriOS", "Chrome"),
+                                             ("Chrome/", "Chrome"), ("Safari/", "Safari"), ("curl/", "curl"),
+                                             ("python", "script")] if key in ua), "browser")
+    return f"{browser} on {os_}"

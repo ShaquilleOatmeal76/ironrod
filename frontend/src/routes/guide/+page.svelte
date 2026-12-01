@@ -484,6 +484,7 @@
 					<li><strong>Reset a password:</strong> Family → <strong>manage</strong> next to the person → Reset password. Give them the temporary password privately, and remind them they'll need their recovery key for the journal.</li>
 					<li><strong>Move someone</strong> to another household, make them an admin, or deactivate them from the same <strong>manage</strong> menu.</li>
 					<li><strong>Lost phone (two-step):</strong> Family → <strong>manage</strong> → Turn off 2-step. People with two-step on show a <span class="mono">2-step</span> tag.</li>
+					<li><strong>Security log:</strong> your initials → <strong>Security log</strong> shows every sign-in, failed attempt, and account change, with where it came from (🌐 internet, 🔒 tailnet, 🏠 home). A few failures from family is normal typing. Lots from one unknown address is someone guessing.</li>
 					<li><strong>Import talks:</strong> <a href="/library">Talks &amp; lessons</a> → Import, at the bottom. Only admins can import; everyone can read what's there.</li>
 					<li><strong>Sending invites to people outside the house:</strong> they need a way to reach the server (Tailscale for now). Make the link from the same address they'll use.</li>
 				</ul>

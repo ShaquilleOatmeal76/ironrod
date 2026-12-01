@@ -17,6 +17,7 @@ COPY backend/ ./
 COPY --from=web /web/build ./app/static
 
 ENV IRONROD_DB=/data/ironrod.db \
+    PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 # The server runs as the non-root "ironrod" user. The entrypoint starts as

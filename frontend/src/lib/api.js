@@ -59,6 +59,8 @@ export const api = {
 	endSession: (id) => request(fetch, `/me/sessions/${id}`, { method: 'DELETE' }),
 	endOtherSessions: () => request(fetch, '/me/sessions/sign-out-others', { method: 'POST', body: {} }),
 	adminResetTwoFactor: (id) => request(fetch, `/admin/users/${id}/reset-2fa`, { method: 'POST', body: {} }),
+	securityLog: (params = {}) => get(fetch, `/admin/security-log?${qs(params)}`),
+	mySecurityLog: () => get(fetch, '/me/security-log'),
 	markGuideSeen: () => request(fetch, '/me/guide-seen', { method: 'POST', body: {} }),
 	updateProfile: (display_name) => request(fetch, '/me', { method: 'PATCH', body: { display_name } }),
 	changePassword: (current, next) => request(fetch, '/me/password', { method: 'POST', body: { current, new: next } }),

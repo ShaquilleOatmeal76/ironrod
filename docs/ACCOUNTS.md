@@ -88,6 +88,42 @@ the proxy's header. It only trusts that header when told which proxy is in front
 fake one. With Tailscale it takes the *right-most* `X-Forwarded-For` entry, the
 one tailscaled added itself.
 
+## Security log
+
+Every sign-in, failed attempt, two-step code, password change, journal unlock
+failure, invite and admin action is recorded with the time, the username that
+was typed, the visitor's address, whether it came from the internet, your
+tailnet or home, and a rough device description. Passwords, codes and tokens
+are never written down.
+
+- **Admins:** your initials → **Security log**, with 24-hour counts, the
+  addresses failing most, and filters.
+- **Everyone:** Account → Your devices → *recent activity on your account*.
+- **For a SIEM:** each event is also one JSON line in
+  `data/logs/security.jsonl` (rotated at 5 MB, 5 files) and in
+  `docker logs ironrod`. Example:
+
+```json
+{"ts": "2026-12-01T20:27:45Z", "app": "ironrod", "type": "security", "event": "login",
+ "outcome": "fail", "user": "kade", "ip": "203.0.113.66", "via": "internet",
+ "device": "Chrome on Windows", "reason": "wrong password"}
+```
+
+Database entries are kept 180 days.
+
+## The container
+
+`docker-compose.yml` limits what a bug in Iron Rod could be used for:
+- **Read-only filesystem.** The app's code can't be changed. Only `/data`
+  (database + logs) and a small in-memory `/tmp` are writable.
+- **No Linux privileges.** Every capability is dropped. The startup script
+  keeps only the three it needs (fix ownership of `/data`, switch user), then
+  runs the server as the unprivileged `ironrod` user with none of them.
+- **No new privileges.** Nothing inside can gain privileges later (for
+  example through setuid programs).
+- **Memory and process limits** (768 MB, 200 processes), and bounded Docker
+  logs.
+
 ## Security headers
 
 Every response carries a strict Content-Security-Policy. Only Iron Rod's own

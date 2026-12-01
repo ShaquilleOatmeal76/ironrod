@@ -13,3 +13,26 @@ services:
       # Set it in a .env file next to this one, e.g.  IRONROD_TRUST_PROXY=tailscale
       # Leave it empty if nothing is in front. See docs/FUNNEL.md.
       IRONROD_TRUST_PROXY: ${IRONROD_TRUST_PROXY:-}
+
+    # --- Hardening: if someone ever found a bug in Iron Rod, limit what they could do ---
+    # The app's files can't be changed; only /data (your database + logs) and a
+    # small scratch space in memory are writable.
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777   # first-run scripture download unpacks here
+    # Drop every Linux privilege, then add back just what the startup script needs
+    # to fix folder ownership and switch to the unprivileged "ironrod" user.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
+    # Nothing inside can gain privileges later (e.g. via setuid programs).
+    security_opt:
+      - no-new-privileges:true
+    # Caps on memory and processes, so a runaway or a fork bomb can't take down the server.
+    mem_limit: 768m
+    pids_limit: 200
+    # Docker's own logs (where the security log's JSON lines also go): keep them bounded.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

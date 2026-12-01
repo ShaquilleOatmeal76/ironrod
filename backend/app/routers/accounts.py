@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app import netinfo, security, throttle
+from app import audit, netinfo, security, throttle
 from app.deps import SESSION_COOKIE, current_session, get_conn, get_user_id, require_admin
 from app.visibility import person
 
@@ -96,6 +96,7 @@ def setup(body: SetupIn, request: Request, response: Response, conn=Depends(get_
     """First run only: make the existing user 1 (and all its data) the admin."""
     if netinfo.via_tunnel(request):
         # never let a stranger on the internet claim a fresh install
+        audit.record(conn, request, "setup", "blocked", username=body.username)
         raise HTTPException(403, "Finish setting up Iron Rod from your home network or Tailscale first.")
     if conn.execute("SELECT COUNT(*) FROM users WHERE password_hash IS NOT NULL").fetchone()[0]:
         raise HTTPException(409, "Iron Rod is already set up. Sign in instead.")
@@ -107,6 +108,7 @@ def setup(body: SetupIn, request: Request, response: Response, conn=Depends(get_
                      " household_id = 1, active = 1 WHERE id = 1",
                      (body.username.lower(), body.display_name.strip(), security.hash_password(body.password)))
     _start_session(request, response, conn, 1, body.password)
+    audit.record(conn, request, "setup", user_id=1, username=body.username)
     return {"ok": True}
 
 
@@ -119,13 +121,20 @@ class LoginIn(BaseModel):
 @router.post("/auth/login")
 def login(body: LoginIn, request: Request, response: Response, conn=Depends(get_conn)):
     ip = netinfo.client_ip(request)
-    throttle.check_login(ip, body.username)
+    try:
+        throttle.check_login(ip, body.username)
+    except HTTPException:
+        audit.record(conn, request, "login", "blocked", username=body.username, reason="too many tries")
+        raise
     row = conn.execute("SELECT id, password_hash, active, totp_enabled, journal_salt, journal_key_pw"
                        " FROM users WHERE username = ?", (body.username.strip().lower(),)).fetchone()
     # verify_password still does the slow hash when the user doesn't exist, so
     # timing doesn't reveal which usernames are real
     if not security.verify_password(body.password, row["password_hash"] if row else None) or not row["active"]:
         throttle.fail_login(ip, body.username)
+        reason = "no such user" if not row else ("wrong password" if row["active"] else "account deactivated")
+        audit.record(conn, request, "login", "fail", user_id=row["id"] if row else None, username=body.username,
+                     reason=reason)
         raise HTTPException(401, "Wrong username or password")
     throttle.clear_login(ip, body.username)
     if row["totp_enabled"]:
@@ -136,8 +145,10 @@ def login(body: LoginIn, request: Request, response: Response, conn=Depends(get_
         _expire_pending()
         _pending[security.token_hash(ticket)] = {"user_id": row["id"], "expires": time.time() + TICKET_SECONDS,
                                                  "tries": 0, "journal_key": key}
+        audit.record(conn, request, "login", "ok", user_id=row["id"], username=body.username, step="password, waiting for code")
         return {"ok": False, "two_factor": True, "ticket": ticket}
     _start_session(request, response, conn, row["id"], body.password)
+    audit.record(conn, request, "login", "ok", user_id=row["id"], username=body.username, two_factor=False)
     return {"ok": True}
 
 
@@ -159,12 +170,19 @@ def login_second_step(body: SecondStepIn, request: Request, response: Response, 
     th = security.token_hash(body.ticket)
     p = _pending.get(th)
     if not p:
+        audit.record(conn, request, "login_code", "fail", reason="expired or unknown ticket")
         raise HTTPException(401, "That took too long. Sign in again.")
     who = [("code", str(p["user_id"]))]
-    throttle.check(who)
-    if not check_second_factor(conn, p["user_id"], body.code):
+    try:
+        throttle.check(who)
+    except HTTPException:
+        audit.record(conn, request, "login_code", "blocked", user_id=p["user_id"], reason="too many tries")
+        raise
+    method = check_second_factor(conn, p["user_id"], body.code)
+    if not method:
         throttle.fail(who)
         p["tries"] += 1
+        audit.record(conn, request, "login_code", "fail", user_id=p["user_id"], attempt=p["tries"])
         if p["tries"] >= 5:
             _pending.pop(th, None)
             raise HTTPException(401, "Too many wrong codes. Sign in again.")
@@ -172,28 +190,30 @@ def login_second_step(body: SecondStepIn, request: Request, response: Response, 
     _pending.pop(th, None)
     throttle.clear(who)
     _start_session(request, response, conn, p["user_id"], journal_key=p["journal_key"])
+    audit.record(conn, request, "login_code", "ok", user_id=p["user_id"], method=method)
     return {"ok": True}
 
 
-def check_second_factor(conn, user_id: int, code: str) -> bool:
-    """A current authenticator code (used once) or an unused recovery code (used up)."""
+def check_second_factor(conn, user_id: int, code: str) -> str | None:
+    """'app' for a current authenticator code (used once), 'recovery code' for an
+    unused recovery code (used up), or None."""
     u = conn.execute("SELECT totp_secret, totp_last_step, totp_recovery FROM users WHERE id = ? AND totp_enabled = 1",
                      (user_id,)).fetchone()
     if not u:
-        return False
+        return None
     step = security.verify_totp(u["totp_secret"], code, u["totp_last_step"])
     if step is not None:
         with conn:
             conn.execute("UPDATE users SET totp_last_step = ? WHERE id = ?", (step, user_id))
-        return True
+        return "app"
     hashes = json.loads(u["totp_recovery"] or "[]")
     h = security.recovery_hash(code)
     if h in hashes:
         hashes.remove(h)
         with conn:
             conn.execute("UPDATE users SET totp_recovery = ? WHERE id = ?", (json.dumps(hashes), user_id))
-        return True
-    return False
+        return "recovery code"
+    return None
 
 
 @router.post("/auth/logout")
@@ -202,6 +222,9 @@ def logout(request: Request, response: Response, conn=Depends(get_conn)):
     if token:
         th = security.token_hash(token)
         request.app.state.journal_keys.pop(th, None)
+        row = conn.execute("SELECT user_id FROM sessions WHERE token_hash = ?", (th,)).fetchone()
+        if row:
+            audit.record(conn, request, "logout", user_id=row[0])
         with conn:
             conn.execute("DELETE FROM sessions WHERE token_hash = ?", (th,))
     response.delete_cookie(SESSION_COOKIE, path="/")
@@ -240,6 +263,8 @@ class PasswordIn(BaseModel):
 def change_password(body: PasswordIn, request: Request, s=Depends(current_session), conn=Depends(get_conn)):
     u = conn.execute("SELECT password_hash, journal_salt, journal_key_pw FROM users WHERE id = ?", (s["user_id"],)).fetchone()
     if not security.verify_password(body.current, u["password_hash"]):
+        audit.record(conn, request, "password_change", "fail", user_id=s["user_id"], username=s["username"],
+                     reason="wrong current password")
         raise HTTPException(403, "Your current password is wrong")
     if problem := security.password_problem(body.new):
         raise HTTPException(422, problem)
@@ -252,6 +277,7 @@ def change_password(body: PasswordIn, request: Request, s=Depends(current_sessio
                              (security.rewrap_for_password(body.new, u["journal_salt"], key), s["user_id"]))
         # sign out every other device
         conn.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?", (s["user_id"], s["token_hash"]))
+    audit.record(conn, request, "password_change", user_id=s["user_id"], username=s["username"])
     return {"ok": True}
 
 
@@ -297,7 +323,7 @@ class InviteIn(BaseModel):
 
 
 @router.post("/invites", status_code=201)
-def create_invite(body: InviteIn, conn=Depends(get_conn), admin=Depends(require_admin)):
+def create_invite(body: InviteIn, request: Request, conn=Depends(get_conn), admin=Depends(require_admin)):
     if not conn.execute("SELECT 1 FROM households WHERE id = ?", (body.household_id,)).fetchone():
         raise HTTPException(404, "Household not found")
     token = security.new_token()
@@ -306,6 +332,8 @@ def create_invite(body: InviteIn, conn=Depends(get_conn), admin=Depends(require_
         conn.execute("INSERT INTO invites (token_hash, household_id, created_by, expires_at, max_uses, note)"
                      " VALUES (?, ?, ?, ?, ?, ?)",
                      (security.token_hash(token), body.household_id, admin["user_id"], _ts(expires), body.max_uses, body.note))
+    audit.record(conn, request, "invite_created", actor_id=admin["user_id"], username=admin["username"],
+                 household_id=body.household_id, max_uses=body.max_uses)
     # the token is only ever shown here, once
     return {"token": token, "path": f"/join/{token}", "expires_at": _ts(expires), "max_uses": body.max_uses}
 
@@ -319,9 +347,10 @@ def list_invites(conn=Depends(get_conn), _=Depends(require_admin)):
 
 
 @router.delete("/invites/{short_id}", status_code=204)
-def revoke_invite(short_id: str, conn=Depends(get_conn), _=Depends(require_admin)):
+def revoke_invite(short_id: str, request: Request, conn=Depends(get_conn), admin=Depends(require_admin)):
     with conn:
         conn.execute("DELETE FROM invites WHERE substr(token_hash, 1, 10) = ?", (short_id,))
+    audit.record(conn, request, "invite_revoked", actor_id=admin["user_id"], username=admin["username"])
 
 
 def _valid_invite(conn, token: str):
@@ -357,6 +386,8 @@ def accept_invite(token: str, body: JoinIn, request: Request, response: Response
             (body.username.lower(), body.display_name.strip(), security.hash_password(body.password), row["household_id"]))
         conn.execute("UPDATE invites SET uses = uses + 1 WHERE token_hash = ?", (row["token_hash"],))
     _start_session(request, response, conn, cur.lastrowid, body.password)
+    audit.record(conn, request, "account_created", user_id=cur.lastrowid, username=body.username,
+                 household_id=row["household_id"], invited_by=row["created_by"])
     return {"ok": True}
 
 
@@ -368,7 +399,8 @@ class AdminUserPatch(BaseModel):
 
 
 @router.patch("/admin/users/{uid}")
-def admin_update_user(uid: int, body: AdminUserPatch, conn=Depends(get_conn), admin=Depends(require_admin)):
+def admin_update_user(uid: int, body: AdminUserPatch, request: Request, conn=Depends(get_conn),
+                      admin=Depends(require_admin)):
     if uid == admin["user_id"] and (body.role == "member" or body.active is False):
         raise HTTPException(422, "You can't remove your own admin access")
     with conn:
@@ -380,11 +412,13 @@ def admin_update_user(uid: int, body: AdminUserPatch, conn=Depends(get_conn), ad
                 conn.execute("DELETE FROM sessions WHERE user_id = ?", (uid,))
         if body.household_id:
             conn.execute("UPDATE users SET household_id = ? WHERE id = ?", (body.household_id, uid))
+    audit.record(conn, request, "admin_update_user", user_id=uid, actor_id=admin["user_id"],
+                 **{k: v for k, v in body.model_dump().items() if v is not None})
     return {"ok": True}
 
 
 @router.post("/admin/users/{uid}/reset-password")
-def admin_reset_password(uid: int, conn=Depends(get_conn), admin=Depends(require_admin)):
+def admin_reset_password(uid: int, request: Request, conn=Depends(get_conn), admin=Depends(require_admin)):
     """Sets a one-time temporary password. Their private journal stays locked
     until they unlock it with their recovery key."""
     if uid == admin["user_id"]:
@@ -396,11 +430,12 @@ def admin_reset_password(uid: int, conn=Depends(get_conn), admin=Depends(require
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (uid,))
     if not n:
         raise HTTPException(404, "Person not found")
+    audit.record(conn, request, "admin_reset_password", user_id=uid, actor_id=admin["user_id"])
     return {"temporary_password": temp}
 
 
 @router.post("/admin/users/{uid}/reset-2fa")
-def admin_reset_two_factor(uid: int, conn=Depends(get_conn), admin=Depends(require_admin)):
+def admin_reset_two_factor(uid: int, request: Request, conn=Depends(get_conn), admin=Depends(require_admin)):
     """For a lost phone: turns two-factor off so they can sign in with just their password."""
     if uid == admin["user_id"]:
         raise HTTPException(422, "Turn off your own two-factor from your account page")
@@ -410,6 +445,7 @@ def admin_reset_two_factor(uid: int, conn=Depends(get_conn), admin=Depends(requi
         conn.execute("DELETE FROM sessions WHERE user_id = ?", (uid,))
     if not n:
         raise HTTPException(404, "Person not found")
+    audit.record(conn, request, "admin_reset_2fa", user_id=uid, actor_id=admin["user_id"])
     return {"ok": True}
 
 

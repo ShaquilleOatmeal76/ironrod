@@ -31,7 +31,8 @@ docker compose up -d --build
 Open `http://<your-server>:8642`, or set up HTTPS over Tailscale so it can be
 installed as an app on phones: see **[docs/ACCESS.md](docs/ACCESS.md)**. To let
 family outside your home in without installing anything, use Tailscale Funnel:
-**[docs/FUNNEL.md](docs/FUNNEL.md)**. On first start it downloads the scripture
+**[docs/FUNNEL.md](docs/FUNNEL.md)**. Lock the server down in Tailscale first:
+**[docs/TAILSCALE-POLICY.md](docs/TAILSCALE-POLICY.md)**. On first start it downloads the scripture
 data (~8 MB) and loads it into `./data/ironrod.db`. That takes a few seconds.
 
 **New to it?** The app has a built-in how-to guide (`/guide`, or your initials → Guide & help, or `g h`). New family members land on it right after joining.
@@ -204,6 +205,7 @@ speech pages; if either site changes its markup, the parsers in
 | POST | `/api/auth/login/verify` | second sign-in step (authenticator or recovery code) |
 | POST | `/api/me/2fa/setup` · `/enable` · `/disable` · `/recovery-codes` | two-step sign-in |
 | GET · DELETE · POST | `/api/me/sessions` · `/api/me/sessions/{id}` · `/api/me/sessions/sign-out-others` | your devices |
+| GET | `/api/admin/security-log` · `/api/me/security-log` | security log (admin: all; you: your own) |
 | GET | `/api/feed?before=` | family feed |
 | GET/POST · DELETE | `/api/notes/{id}/comments` · `/api/comments/{id}` | comments |
 | POST | `/api/notes/{id}/reactions` | toggle a reaction |

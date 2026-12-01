@@ -9,7 +9,7 @@ the feed, the graph, or shared views.
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from app import notes_html, security
+from app import audit, notes_html, security
 from app.deps import current_session, get_conn
 
 router = APIRouter(prefix="/api/journal", tags=["journal"])
@@ -35,6 +35,7 @@ def setup_journal(body: SetupIn, request: Request, s=Depends(current_session), c
     if u["journal_key_pw"] or u["journal_key_recovery"]:
         raise HTTPException(409, "Your journal is already set up")
     if not security.verify_password(body.password, u["password_hash"]):
+        audit.record(conn, request, "journal_unlock", "fail", user_id=s["user_id"], username=s["username"], reason="wrong password")
         raise HTTPException(403, "Wrong password")
     keys = security.create_journal_keys(body.password)
     with conn:
@@ -60,7 +61,10 @@ def unlock(body: UnlockIn, request: Request, s=Depends(current_session), conn=De
     if body.recovery_key:
         key = security.unwrap_with_recovery(body.recovery_key, u["journal_salt"], u["journal_key_recovery"] or b"")
         if not key:
+            audit.record(conn, request, "journal_unlock", "fail", user_id=s["user_id"], username=s["username"],
+                         reason="wrong recovery key")
             raise HTTPException(403, "That recovery key doesn't match")
+        audit.record(conn, request, "journal_recovery_key_used", user_id=s["user_id"], username=s["username"])
         # re-lock the key to the current password (e.g. after a password reset)
         with conn:
             conn.execute("UPDATE users SET journal_key_pw = ? WHERE id = ?",

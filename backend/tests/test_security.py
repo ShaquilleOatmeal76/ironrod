@@ -179,3 +179,41 @@ def test_security_headers_and_hidden_docs(client):
     assert '"openapi"' not in client.get("/openapi.json").text
     assert "swagger" not in client.get("/docs").text.lower()
     assert "strict-transport-security" not in r.headers      # plain HTTP: no HSTS
+
+
+def test_security_log(client, ellie, tmp_path, monkeypatch):
+    from app import audit
+    app = client.app
+    # send this test's file log somewhere we can read it
+    for h in list(audit._log.handlers):
+        audit._log.removeHandler(h)
+    monkeypatch.setenv("IRONROD_LOG_DIR", str(tmp_path))
+    monkeypatch.setattr(netinfo, "TRUST", "tailscale")
+
+    secret_pw = "definitely-not-it-123"
+    fresh(app, **{"x-forwarded-for": "203.0.113.77", "user-agent": "Mozilla/5.0 (iPhone) Safari/604.1"}).post(
+        "/api/auth/login", json={"username": "kade", "password": secret_pw})
+    fresh(app, **{"x-forwarded-for": "203.0.113.78"}).post("/api/auth/login", json={"username": "ghost", "password": "x"})
+
+    log = client.get("/api/admin/security-log", params={"outcome": "problems"}).json()
+    fails = [e for e in log["items"] if e["event"] == "login"]
+    kade = next(e for e in fails if e["username"] == "kade")
+    assert kade["outcome"] == "fail" and kade["detail"]["reason"] == "wrong password"
+    assert kade["ip"] == "203.0.113.77" and kade["via"] == "internet" and kade["device"] == "Safari on iPhone"
+    assert next(e for e in fails if e["username"] == "ghost")["detail"]["reason"] == "no such user"
+    assert log["summary"]["failed_24h"] >= 2
+    top = log["summary"]["addresses_failing_24h"]
+    assert top and all(a["count"] >= 1 for a in top) and top == sorted(top, key=lambda a: -a["count"])
+
+    # only admins see the whole log; everyone sees their own
+    assert ellie.get("/api/admin/security-log").status_code in (401, 403)
+    mine = client.get("/api/me/security-log").json()
+    assert any(e["event"] == "login" and e["outcome"] == "fail" for e in mine)
+
+    # the file log is JSON lines a SIEM can read, and never contains the password
+    text = (tmp_path / "security.jsonl").read_text()
+    lines = [__import__("json").loads(line) for line in text.splitlines()]
+    assert any(line["event"] == "login" and line["outcome"] == "fail" and line["user"] == "kade" for line in lines)
+    assert secret_pw not in text
+    for h in list(audit._log.handlers):
+        audit._log.removeHandler(h)

@@ -150,7 +150,7 @@
 
 <div class="page">
 	<h1>Family</h1>
-	<p class="lede mono">households see each other's shared notes · groups reach across households</p>
+	<p class="lede mono">households see each other's shared notes · groups reach across households{#if isAdmin()} · <a href="/security">security log →</a>{/if}</p>
 
 	{#if error}<p class="err" role="alert">{error}</p>{/if}
 

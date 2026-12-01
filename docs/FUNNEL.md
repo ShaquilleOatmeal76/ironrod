@@ -93,11 +93,19 @@ sudo tailscale funnel --https=8443 off
 sudo tailscale serve --bg --https=8443 http://localhost:8642   # back to tailnet-only
 ```
 
+## Before you invite people: lock down the server in Tailscale
+
+Follow **[TAILSCALE-POLICY.md](TAILSCALE-POLICY.md)**. It takes about 10 minutes,
+and if the server were ever compromised it couldn't reach your other devices.
+
 ## Good habits
 
 - Keep backups of `./data/ironrod.db` (see [ACCESS.md](ACCESS.md#backups)).
 - Update now and then: `git pull && docker compose up -d --build`.
-- Glance at **Account → Your devices** once in a while.
+- Glance at **Account → Your devices** once in a while, and at the
+  **Security log** (your initials → Security log) as an admin.
+- The same events are written as JSON lines to `data/logs/security.jsonl`
+  (and to `docker logs ironrod`), ready for a log collector like Wazuh.
 - Ask family admins to turn on two-step sign-in. Admins see a reminder until
   they do, and the Family page shows a `2-step` tag for everyone who has it on.
 
