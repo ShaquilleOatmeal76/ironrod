@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import db
@@ -64,6 +64,9 @@ app.include_router(social.router, dependencies=[Depends(current_session)])
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     security_headers(response, https=netinfo.is_https(request), static_dir=STATIC_DIR)
+    if request.url.path == "/_app/version.json":
+        # how open pages notice a new version; must never be served from a cache
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 
@@ -83,6 +86,29 @@ def health():
     return {"status": "ok"}
 
 
+# --- Device reset page ------------------------------------------------------
+RESET_SCRIPT = """
+(async () => {
+  const say = (t) => (document.getElementById('s').textContent = t);
+  try {
+    for (const r of (await navigator.serviceWorker?.getRegistrations?.()) ?? []) await r.unregister();
+    for (const k of (await caches?.keys?.()) ?? []) await caches.delete(k);
+  } catch (e) {}
+  try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}
+  say('Done. Opening Iron Rod…');
+  setTimeout(() => location.replace('/'), 900);
+})();
+"""
+RESET_SCRIPT_HASH = __import__("base64").b64encode(__import__("hashlib").sha256(RESET_SCRIPT.encode()).digest()).decode()
+RESET_HTML = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Resetting Iron Rod</title></head>
+<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0d10;color:#e6eaf0;font:16px/1.5 system-ui,sans-serif">
+<div style="max-width:380px;padding:24px"><p style="font-weight:600;font-size:20px;margin:0 0 8px">Resetting Iron Rod on this device</p>
+<p id="s" style="color:#b4becc;margin:0">Clearing the saved copy…</p>
+<p style="margin-top:18px"><a href="/" style="color:#5eead4">Open Iron Rod</a></p></div>
+<script>{RESET_SCRIPT}</script></body></html>"""
+
+
 # --- Web app -------------------------------------------------------------
 # Built files (JS/CSS) are served directly; any other path returns index.html
 # so the app's own router can handle URLs like /read/bofm/alma/32.
@@ -93,6 +119,17 @@ if STATIC_DIR.exists():
     # The page shell and service worker must always be re-checked, so a new
     # version reaches phones right after `docker compose up -d --build`.
     NO_CACHE = {"Cache-Control": "no-cache"}
+
+    @app.get("/reset", include_in_schema=False)
+    def reset_device():
+        """A way out if the app ever won't start on a phone: wipes Iron Rod's saved
+        copy in this browser (offline cache, service worker, local settings), then
+        goes back to the start. Server data is untouched."""
+        return HTMLResponse(RESET_HTML, headers={
+            "Clear-Site-Data": '"cache", "storage"',
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": f"default-src 'self'; script-src 'sha256-{RESET_SCRIPT_HASH}'; style-src 'unsafe-inline'",
+        })
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):

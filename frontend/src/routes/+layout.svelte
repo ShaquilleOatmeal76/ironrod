@@ -5,7 +5,8 @@
 	import '../app.css';
 
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, beforeNavigate } from '$app/navigation';
+	import { updated } from '$app/state';
 	import Sidebar from '#lib/components/Sidebar.svelte';
 	import StatusBar from '#lib/components/StatusBar.svelte';
 	import SuggestPopup from '#lib/components/SuggestPopup.svelte';
@@ -24,6 +25,12 @@
 		const l = lastRead();
 		goto(chapterHref(l.volume, l.book, l.chapter));
 	}
+
+	// A new version was installed on the server while this page was open: switch
+	// to it with a normal page load on the next tap, instead of mixing old and new.
+	beforeNavigate(({ willUnload, to }) => {
+		if (updated.current && !willUnload && to?.url) location.href = to.url.href;
+	});
 
 	// Commands that work on every page.
 	$effect(() => {
@@ -97,6 +104,10 @@
 
 	// Ping the server now and then so the status bar can show "offline".
 	onMount(() => {
+		// tell the startup watchdog in app.html that we made it
+		// @ts-ignore
+		window.__ironrodReady = true;
+		document.getElementById('boot-fail')?.remove();
 		watchInstall();
 		const check = () =>
 			api.health().then(

@@ -12,6 +12,47 @@
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 		<meta name="apple-mobile-web-app-title" content="Iron Rod" />
 		<title>Iron Rod</title>
+		<script>
+			// Startup watchdog: if the app crashes or hasn't started after a few
+			// seconds, show what went wrong instead of a blank screen.
+			(function () {
+				var errors = [];
+				// After an update, a phone that still has the old page can ask for program
+				// files that no longer exist. One fresh reload fixes that, so do it quietly.
+				var STALE = /dynamically imported module|Importing a module script failed|error loading dynamically imported|Unable to preload CSS/i;
+				function note(msg) {
+					if (!msg) return;
+					msg = String(msg);
+					if (STALE.test(msg)) {
+						try {
+							var last = Number(sessionStorage.getItem('ironrod:reloaded') || 0);
+							if (Date.now() - last > 30000) { sessionStorage.setItem('ironrod:reloaded', String(Date.now())); location.reload(); return; }
+						} catch (x) {}
+					}
+					if (errors.length < 3) errors.push(msg.slice(0, 300));
+				}
+				function isProblem(e) { var t = e.target; return !(t && t.tagName && t.tagName !== 'SCRIPT'); } // ignore images, fonts, etc.
+				window.addEventListener('error', function (e) { if (isProblem(e)) note(e.message || ('could not load ' + (e.target && e.target.src))); }, true);
+				window.addEventListener('unhandledrejection', function (e) { note(e.reason && (e.reason.message || e.reason)); });
+				function show() {
+					if (window.__ironrodReady || document.getElementById('boot-fail')) return;
+					var d = document.createElement('div');
+					d.id = 'boot-fail';
+					d.setAttribute('style', 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:#0b0d10;color:#e6eaf0;font:15px/1.5 system-ui,sans-serif');
+					d.innerHTML = '<div style="max-width:420px"><p style="font:600 20px system-ui;margin:0 0 8px">Iron Rod didn\u2019t start</p>' +
+						'<p style="margin:0 0 14px;color:#b4becc">Try again first. If it keeps happening, reset this device. That clears Iron Rod\u2019s saved copy on this phone (you may need to sign in again) and nothing else.</p>' +
+						'<p id="boot-err" style="font:12px ui-monospace,monospace;color:#f5b454;background:#12161b;border:1px solid #2a3340;border-radius:6px;padding:8px 10px;margin:0 0 16px;word-break:break-word"></p>' +
+						'<button id="boot-retry" style="height:42px;padding:0 16px;margin-right:8px;border:0;border-radius:6px;background:#5eead4;color:#062320;font-weight:700">Try again</button>' +
+						'<a href="/reset" style="color:#5eead4">Reset this device</a></div>';
+					document.body.appendChild(d);
+					document.getElementById('boot-err').textContent = (errors.join(' | ') || 'It took too long to load.') + ' (' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 120) + ')';
+					document.getElementById('boot-retry').onclick = function () { location.reload(); };
+				}
+				window.__ironrodBootFail = show;
+				setTimeout(show, 8000);
+				window.addEventListener('error', function (e) { if (isProblem(e)) setTimeout(show, 2500); }, true);
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

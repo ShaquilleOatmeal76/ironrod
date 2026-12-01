@@ -1,6 +1,7 @@
 <script>
 	import { api } from '#lib/api.js';
 	import AuthCard from '#lib/components/AuthCard.svelte';
+	import { cleanUsername, accountProblems } from '#lib/accountForm.js';
 
 	let display_name = $state('');
 	let username = $state('');
@@ -14,11 +15,17 @@
 	let touched = $state(false);
 	$effect(() => {
 		if (!touched) username = display_name.trim().toLowerCase().split(/\s+/)[0]?.replace(/[^a-z0-9._-]/g, '') ?? '';
+		username = cleanUsername(username);
 	});
+
+	let tried = $state(false);
+	const problems = $derived(accountProblems({ display_name, username, password, confirm }));
 
 	async function submit(e) {
 		e.preventDefault();
-		if (password !== confirm) return (error = 'The passwords don’t match');
+		tried = true;
+		const first = Object.values(problems)[0];
+		if (first) return (error = first);
 		busy = true;
 		error = '';
 		try {
@@ -36,18 +43,18 @@
 <svelte:head><title>Set up · Iron Rod</title></svelte:head>
 
 <AuthCard title="Set up Iron Rod" subtitle="Create the first account. It becomes the admin, and any notes, highlights and plans already here become yours.">
-	<form onsubmit={submit}>
+	<form onsubmit={submit} novalidate>
 		<label>Your name<input bind:value={display_name} autocomplete="name" required maxlength="60" /></label>
 		<label>
 			Username
-			<input bind:value={username} oninput={() => (touched = true)} autocomplete="username" autocapitalize="none" spellcheck="false" required pattern="[a-z0-9][a-z0-9._\-]{'{'}1,31{'}'}" />
+			<input value={username} oninput={(e) => { touched = true; username = e.currentTarget.value = cleanUsername(e.currentTarget.value); }} autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="32" />
 			<span class="hint">lowercase letters, numbers, . _ -</span>
 		</label>
 		<label>Household name<input bind:value={household} placeholder="e.g. The Bigelows" maxlength="60" /></label>
 		<label>
 			Password
-			<input type="password" bind:value={password} autocomplete="new-password" required minlength="10" />
-			<span class="hint">at least 10 characters; a short phrase works well</span>
+			<input type="password" bind:value={password} autocomplete="new-password" />
+			<span class="hint">at least 10 characters · {password.length}/10 · a short phrase works well</span>
 		</label>
 		<label>Confirm password<input type="password" bind:value={confirm} autocomplete="new-password" required /></label>
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
