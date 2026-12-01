@@ -1,6 +1,6 @@
 <script>
 	import { chapterHref } from '#lib/api.js';
-	import { reader, install, promptInstall } from '#lib/reader.svelte.js';
+	import { reader, install, openInstall } from '#lib/reader.svelte.js';
 	import { page } from '$app/state';
 	import { session, isAdmin } from '#lib/session.svelte.js';
 	import { setPrefs } from '#lib/prefs.svelte.js';
@@ -243,12 +243,10 @@
 		<button class="customize mono" onclick={startEdit}>⚙ customize sidebar</button>
 	{/if}
 
-	{#if install.prompt}
-		<button class="install" onclick={promptInstall}>
+	{#if !install.installed}
+		<button class="install" onclick={openInstall}>
 			<span class="mono">↓</span> Install Iron Rod app
 		</button>
-	{:else if install.ios}
-		<p class="install-hint">On iPhone: tap <b>Share</b>, then <b>Add to Home Screen</b> to install Iron Rod.</p>
 	{/if}
 </aside>
 
@@ -366,8 +364,6 @@
 		border: 1px solid var(--accent-line); border-radius: var(--radius); background: var(--accent-dim);
 		color: var(--accent); font-size: 13px; font-weight: 600;
 	}
-	.install-hint { margin: 18px 4px 0; font-size: 12px; line-height: 1.5; color: var(--text-faint); }
-	.install-hint b { color: var(--text-muted); font-weight: 600; }
 	.scrim { display: none; }
 
 	@media (min-width: 901px) {

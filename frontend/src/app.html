@@ -16,6 +16,11 @@
 			// Startup watchdog: if the app crashes or hasn't started after a few
 			// seconds, show what went wrong instead of a blank screen.
 			(function () {
+				// Chrome may offer "install this app" before the app has loaded; keep it for later.
+				window.addEventListener('beforeinstallprompt', function (e) {
+					e.preventDefault();
+					window.__ironrodInstall = e;
+				});
 				var errors = [];
 				// After an update, a phone that still has the old page can ask for program
 				// files that no longer exist. One fresh reload fixes that, so do it quietly.

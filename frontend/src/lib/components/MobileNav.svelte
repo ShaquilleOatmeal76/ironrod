@@ -4,6 +4,7 @@
 	import { lastRead } from '#lib/reader.svelte.js';
 	import { openPalette } from '#lib/commands.svelte.js';
 	import { session } from '#lib/session.svelte.js';
+	import { install, openInstall } from '#lib/reader.svelte.js';
 
 	// Bottom tab bar on phones (replaces the status bar there).
 	// The four places people go every day, plus "More" for everything else.
@@ -61,6 +62,12 @@
 				<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
 				<span>Search</span>
 			</button>
+			{#if !install.installed}
+				<button onclick={() => { open = false; openInstall(); }}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
+					<span>Install app</span>
+				</button>
+			{/if}
 		</div>
 	</div>
 {/if}

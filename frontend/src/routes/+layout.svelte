@@ -13,7 +13,8 @@
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import ShortcutsHelp from '#lib/components/ShortcutsHelp.svelte';
 	import MobileNav from '#lib/components/MobileNav.svelte';
-	import { reader, lastRead, install, watchInstall, promptInstall, toggleSidebar } from '#lib/reader.svelte.js';
+	import { reader, lastRead, install, watchInstall, openInstall, toggleSidebar } from '#lib/reader.svelte.js';
+	import InstallHelp from '#lib/components/InstallHelp.svelte';
 	import { palette, openPalette, registerCommands } from '#lib/commands.svelte.js';
 	import { api, chapterHref } from '#lib/api.js';
 	import { session, signOut } from '#lib/session.svelte.js';
@@ -56,7 +57,7 @@
 			{ id: 'new-plan', title: 'Start a reading plan', group: 'go', run: () => goto('/plans') },
 			{ id: 'library', title: 'Open library', group: 'go', run: () => (reader.sidebarOpen = true), when: () => window.innerWidth <= 900 },
 			{ id: 'sidebar', title: 'Show / hide the sidebar', hint: 'collapse book list library menu', group: 'help', keys: 'b', run: toggleSidebar, when: () => window.innerWidth > 900 },
-			{ id: 'install', title: 'Install Iron Rod as an app', group: 'help', run: promptInstall, when: () => !!install.prompt },
+			{ id: 'install', title: 'Install Iron Rod as an app', hint: 'home screen add to dock', group: 'help', run: openInstall, when: () => !install.installed },
 			{ id: 'help', title: 'Show keyboard shortcuts', group: 'help', keys: '?', run: () => (palette.help = true) },
 			...data.volumes.map((v) => ({
 				id: `vol-${v.slug}`,
@@ -125,6 +126,7 @@
 <svelte:window onkeydown={onKey} onclick={(e) => { if (!(/** @type {HTMLElement} */ (e.target)).closest('.account')) menuOpen = false; }} />
 
 {#if data.public}
+	<InstallHelp />
 	{@render children()}
 {:else}
 <div class="shell">
@@ -166,12 +168,15 @@
 						{#if session.me.role === 'admin'}<a role="menuitem" href="/security" onclick={() => (menuOpen = false)}>Security log</a>
 							<a role="menuitem" href="/backups" onclick={() => (menuOpen = false)}>Backups</a>{/if}
 						<a role="menuitem" href="/guide" onclick={() => (menuOpen = false)}>Guide &amp; help <span class="mono">g h</span></a>
+						{#if !install.installed}<button role="menuitem" onclick={() => { menuOpen = false; openInstall(); }}>Install app</button>{/if}
 						<button role="menuitem" onclick={signOut}>Sign out</button>
 					</div>
 				{/if}
 			</div>
 		{/if}
 	</header>
+
+	<InstallHelp />
 
 	<div class="body">
 		<Sidebar volumes={data.volumes} />

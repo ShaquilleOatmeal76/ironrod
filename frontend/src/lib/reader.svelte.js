@@ -81,12 +81,47 @@ export const install = $state({
 	/** @type {any} */
 	prompt: null,
 	installed: false,
-	ios: false
+	ios: false,
+	/** which how-to to show; see installKind() */
+	kind: 'other',
+	/** the how-to dialog is open */
+	help: false
 });
 
+/**
+ * Which phone/browser this is, for the right install steps.
+ * @returns {'installed'|'inapp'|'ios-safari'|'ios-other'|'android-chrome'|'android-samsung'|'android-firefox'|'android-other'|'desktop-chromium'|'mac-safari'|'desktop-firefox'|'other'}
+ */
+export function installKind(ua = navigator.userAgent, standalone = isStandalone()) {
+	if (standalone) return 'installed';
+	const ios = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+	const android = /android/i.test(ua);
+	// apps that open links in their own little browser (Facebook, Messenger, Instagram...)
+	if (/FBAN|FBAV|FB_IAB|FBIOS|Instagram|Messenger|Snapchat|TikTok|musical_ly|LinkedInApp|Pinterest|Line\/|GSA\/|; wv\)/.test(ua)) return 'inapp';
+	if (ios) return /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua) ? 'ios-other' : /Safari/.test(ua) ? 'ios-safari' : 'inapp';
+	if (android) {
+		if (/SamsungBrowser/.test(ua)) return 'android-samsung';
+		if (/Firefox/.test(ua)) return 'android-firefox';
+		if (/Chrome/.test(ua)) return 'android-chrome';
+		return 'android-other';
+	}
+	if (/Firefox/.test(ua)) return 'desktop-firefox';
+	if (/Chrome|Edg\//.test(ua)) return 'desktop-chromium';
+	if (/Macintosh/.test(ua) && /Safari/.test(ua)) return 'mac-safari';
+	return 'other';
+}
+
+function isStandalone() {
+	return window.matchMedia('(display-mode: standalone)').matches || /** @type {any} */ (navigator).standalone === true;
+}
+
 export function watchInstall() {
-	install.installed = window.matchMedia('(display-mode: standalone)').matches || /** @type {any} */ (navigator).standalone === true;
-	install.ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !install.installed;
+	install.installed = isStandalone();
+	install.kind = installKind();
+	install.ios = install.kind === 'ios-safari' || install.kind === 'ios-other';
+	// caught by app.html if it came before the app loaded
+	// @ts-ignore
+	if (window.__ironrodInstall) install.prompt = window.__ironrodInstall;
 	window.addEventListener('beforeinstallprompt', (e) => {
 		e.preventDefault();
 		install.prompt = e;
@@ -94,13 +129,22 @@ export function watchInstall() {
 	window.addEventListener('appinstalled', () => {
 		install.prompt = null;
 		install.installed = true;
+		install.kind = 'installed';
+		install.help = false;
 	});
+}
+
+/** The one "Install" button: the browser's own install box when it offers one, otherwise our how-to. */
+export async function openInstall() {
+	if (install.prompt) await promptInstall();
+	else install.help = true;
 }
 
 export async function promptInstall() {
 	if (!install.prompt) return false;
-	install.prompt.prompt();
-	await install.prompt.userChoice;
-	install.prompt = null;
-	return true;
+	const p = install.prompt;
+	install.prompt = null; // each prompt can only be used once
+	p.prompt();
+	const { outcome } = await p.userChoice;
+	return outcome === 'accepted';
 }

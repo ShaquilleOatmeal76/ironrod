@@ -1,7 +1,7 @@
 <script>
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { reader } from '#lib/reader.svelte.js';
+	import { reader, install, openInstall } from '#lib/reader.svelte.js';
 	import { session, isAdmin } from '#lib/session.svelte.js';
 	import { api } from '#lib/api.js';
 	import { openPalette } from '#lib/commands.svelte.js';
@@ -221,16 +221,11 @@
 			</ul>
 			<h3>Put it on your home screen</h3>
 			<p>Iron Rod can be installed like an app, with its own icon, full screen, no browser bars.</p>
-			{#if phone}
-				<ul class="steps">
-					<li><strong>iPhone / iPad:</strong> open Iron Rod in <em>Safari</em>, tap the <strong>Share</strong> button (square with an arrow), then <strong>Add to Home Screen</strong>.</li>
-					<li><strong>Android:</strong> open it in <em>Chrome</em>, tap <strong>Install app</strong> when it pops up, or the <strong>⋮</strong> menu → <strong>Install app</strong>.</li>
-				</ul>
+			{#if install.installed}
+				<p class="ok-line">✓ You're using the installed app right now.</p>
 			{:else}
-				<ul class="steps">
-					<li>In Chrome or Edge, click the <strong>install icon</strong> at the right end of the address bar.</li>
-					<li>Or press {@render keys(['⌘', 'K'])} (Ctrl K on Windows), type <code>install</code>, and press Enter.</li>
-				</ul>
+				<p><button class="install-btn" onclick={openInstall}>↓ Install Iron Rod</button></p>
+				<p class="dim">The button knows which phone and browser you're on and shows the exact steps for it (or installs it in one tap, on Android and computers).</p>
 			{/if}
 			<div class="note">
 				<strong>Can't reach the page?</strong> Iron Rod runs on a computer at our house. Use the exact address you were
@@ -607,4 +602,7 @@
 		h1 { font-size: 26px; }
 		.tbl td:first-child { white-space: normal; }
 	}
+	.install-btn { all: unset; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 15px; padding: 10px 18px; border-radius: 10px; cursor: pointer; }
+	.install-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+	.ok-line { color: var(--accent); }
 </style>
