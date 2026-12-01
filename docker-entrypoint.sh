@@ -8,8 +8,12 @@
 #   CHOWN          - fix ownership of files in /data that aren't ironrod's
 #   SETUID/SETGID  - switch to the ironrod user
 # After the switch, the server process has none of them.
+#
+# Root here can't write into folders it doesn't own (that override is dropped
+# too), so this script only changes ownership. Iron Rod creates its own
+# folders, like /data/logs, after switching users.
 set -e
-mkdir -p /data/logs
 # only touch what's wrong, so a normal start changes nothing
 find /data \( ! -user ironrod -o ! -group ironrod \) -exec chown ironrod:ironrod {} + 2>/dev/null || true
-exec setpriv --reuid=ironrod --regid=ironrod --init-groups --inh-caps=-all "$@"
+# switching from root to another user clears all capabilities automatically
+exec setpriv --reuid=ironrod --regid=ironrod --init-groups "$@"
