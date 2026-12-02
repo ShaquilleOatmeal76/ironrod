@@ -266,7 +266,7 @@
 		display: flex;
 		justify-content: center;
 		align-items: flex-start;
-		padding: 10vh 16px 16px;
+		padding: calc(10vh + env(safe-area-inset-top)) 16px 16px;
 	}
 	.dialog {
 		width: 660px;

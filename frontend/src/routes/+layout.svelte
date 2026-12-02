@@ -196,13 +196,16 @@
 
 <style>
 	.shell { height: 100dvh; display: flex; flex-direction: column; }
+	/* Installed on iPhone the app runs full screen, under the clock and battery.
+	   env(safe-area-inset-*) is how much the phone covers (0 everywhere else),
+	   so the bar grows by exactly that and its buttons stay tappable. */
 	.top {
 		display: flex;
 		align-items: center;
 		gap: 16px;
-		padding: 0 20px;
-		height: 56px;
-		flex: 0 0 56px;
+		padding: env(safe-area-inset-top) max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left));
+		height: calc(56px + env(safe-area-inset-top));
+		flex: 0 0 auto;
 		border-bottom: 1px solid var(--border);
 		background: var(--bg-raised);
 	}
@@ -305,7 +308,7 @@
 	.body { flex: 1; display: flex; min-height: 0; }
 	.main { flex: 1; min-width: 0; overflow-y: auto; }
 	@media (max-width: 900px) {
-		.top { padding: 0 12px; gap: 12px; }
+		.top { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); gap: 12px; }
 	}
 	@media (max-width: 700px) {
 		.trigger { display: none; }

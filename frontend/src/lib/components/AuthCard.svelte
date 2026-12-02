@@ -21,7 +21,8 @@
 		min-height: 100dvh;
 		display: grid;
 		place-items: center;
-		padding: 24px 16px;
+		padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+		box-sizing: border-box;
 		background:
 			radial-gradient(600px 300px at 50% 0%, #0f2a2855, transparent),
 			linear-gradient(var(--border) 1px, transparent 1px) 0 0 / 32px 32px,

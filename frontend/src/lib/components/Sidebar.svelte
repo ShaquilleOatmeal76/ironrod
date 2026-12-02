@@ -377,6 +377,9 @@
 			left: 0;
 			z-index: 30;
 			width: 300px;
+			padding-top: calc(16px + env(safe-area-inset-top));
+			padding-left: calc(12px + env(safe-area-inset-left));
+			padding-bottom: calc(24px + env(safe-area-inset-bottom));
 			transform: translateX(-100%);
 			transition: transform 0.2s ease;
 		}
