@@ -22,6 +22,7 @@ from fastapi.responses import Response
 
 from app import audit, security
 from app.deps import current_session, get_conn, get_refs
+from app.routers.highlights import excerpt
 
 router = APIRouter(prefix="/api/me", tags=["export"])
 
@@ -136,8 +137,10 @@ def gather(conn, refs, user_id: int, journal_key: bytes | None) -> dict:
     for h in conn.execute("SELECT * FROM highlights WHERE owner_id = ? ORDER BY start_verse_id", (user_id,)):
         text = " ".join(r[0] for r in conn.execute("SELECT text FROM verses WHERE id BETWEEN ? AND ? ORDER BY id",
                                                    (h["start_verse_id"], h["end_verse_id"])))
+        words = excerpt(conn, h)
         highlights.append({"label": labels.get(h["label_id"], "Highlight"), "created": h["created_at"],
-                           "on": refs.label(h["start_verse_id"], h["end_verse_id"]), "text": _short(text, 600)})
+                           "on": refs.label(h["start_verse_id"], h["end_verse_id"]),
+                           "text": f"“{words}”" if words else _short(text, 600)})
     for h in conn.execute("SELECT * FROM para_highlights WHERE owner_id = ? ORDER BY created_at", (user_id,)):
         p = _para(conn, h["para_id"])
         if p:

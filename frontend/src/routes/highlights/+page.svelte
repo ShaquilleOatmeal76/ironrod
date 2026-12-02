@@ -77,7 +77,8 @@
 	async function relabel(it, newId) {
 		const id = newId === '' ? null : Number(newId);
 		try {
-			if (it.kind === 'verse') await api.setHighlight(it.ref.start_verse_id, it.ref.end_verse_id, id);
+			if (it.kind === 'verse' && it.words) await api.highlightWords(it.ref.start_verse_id, it.start_offset, it.ref.end_verse_id, it.end_offset, id);
+			else if (it.kind === 'verse') await api.setHighlight(it.ref.start_verse_id, it.ref.end_verse_id, id);
 			else await api.setParaHighlight(it.para.para_id, id);
 			await Promise.all([load(), loadLabels()]);
 		} catch (e) {
@@ -101,7 +102,7 @@
 		const lines = items.map((it) => {
 			const name = labelById(it.label_id)?.name ?? '';
 			return it.kind === 'verse'
-				? `${it.ref.label} [${name}]\n“${it.ref.text}”`
+				? `${it.ref.label} [${name}]\n“${it.words ?? it.ref.text}”`
 				: `${it.para.label} [${name}]\n“${it.para.text}”`;
 		});
 		try {
@@ -200,7 +201,7 @@
 						<span class="grow"></span>
 						<span class="when mono">{ago(it.created_at)}</span>
 					</div>
-					<p class="text"><span class="mark">{it.kind === 'verse' ? it.ref.text : it.para.text}</span></p>
+					<p class="text"><span class="mark">{it.kind === 'verse' ? (it.words ? `“${it.words}”` : it.ref.text) : it.para.text}</span></p>
 					<div class="item-foot">
 						<label class="relabel">
 							<span class="sw" aria-hidden="true"></span>

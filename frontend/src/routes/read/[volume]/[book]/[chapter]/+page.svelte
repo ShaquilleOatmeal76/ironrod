@@ -12,6 +12,7 @@
 	import { reading } from '#lib/prefs.svelte.js';
 	import { palette, registerCommands, pushRecent } from '#lib/commands.svelte.js';
 	import { setPlace } from '#lib/trail.svelte.js';
+	import { readSelection, markSegments } from '#lib/words.js';
 
 	let { data } = $props();
 	const ch = $derived(data.chapter);
@@ -138,6 +139,8 @@
 	// Clicking the "2 notes" / "1 link" badge opens the panel on that verse;
 	// shift-click (or "Select more" on phones) extends the selection.
 	function onVerseClick(e, n) {
+		// a click that ends a drag-to-select words isn't a tap on the verse
+		if (list && readSelection(list)) return;
 		if (/** @type {HTMLElement} */ (e.target).closest('.badges')) {
 			select(n, false);
 			sheetOpen = true;
@@ -151,12 +154,51 @@
 		if (ref) goto(chapterHref(ref.volume, ref.book, ref.chapter));
 	}
 
+	// --- highlighting some words ------------------------------------------------------
+	/** @type {HTMLOListElement|undefined} */
+	let list = $state();
+	let words = $state(/** @type {ReturnType<typeof readSelection>} */ (null));
+	let wordTimer = 0;
+	function onSelectionChange() {
+		clearTimeout(wordTimer);
+		// wait until the selection settles (dragging the handles on a phone fires constantly)
+		wordTimer = setTimeout(() => (words = list ? readSelection(list) : null), 180);
+	}
+	$effect(() => {
+		document.addEventListener('selectionchange', onSelectionChange);
+		return () => document.removeEventListener('selectionchange', onSelectionChange);
+	});
+	const idOf = (n) => ch.verses[n - 1]?.id;
+	async function highlightWords(labelId) {
+		const w = words;
+		if (!w) return;
+		window.getSelection()?.removeAllRanges();
+		words = null;
+		try {
+			await api.highlightWords(idOf(w.from.n), w.from.off, idOf(w.to.n), w.to.off, labelId);
+			await reloadAnnotations();
+			flash('words highlighted');
+		} catch (e) {
+			flash(e.message);
+		}
+	}
+	function cancelWords() {
+		window.getSelection()?.removeAllRanges();
+		words = null;
+	}
+	const rangeHasWords = $derived(range ? Array.from({ length: range.to - range.from + 1 }, (_, i) => ann[range.from + i]?.marks?.length).some(Boolean) : false);
+	async function clearWords() {
+		if (!range) return;
+		await api.clearWords(selected.id, selectedEnd.id);
+		await reloadAnnotations();
+	}
+
 	/** Highlight the whole selection with a label (again = remove it). */
 	async function highlight(labelId) {
 		if (!range) return;
 		const next = rangeHighlight === labelId ? null : labelId;
 		// update the screen right away, then save
-		for (let n = range.from; n <= range.to; n++) ann[n] = { notes: 0, links: 0, ...ann[n], highlight: next };
+		for (let n = range.from; n <= range.to; n++) ann[n] = { notes: 0, links: 0, ...ann[n], highlight: next, marks: [] };
 		try {
 			await api.setHighlight(selected.id, selectedEnd.id, next);
 		} catch {
@@ -265,6 +307,16 @@
 <svelte:window onkeydown={onKey} />
 <svelte:head><title>{ch.book_title} {ch.chapter} · Iron Rod</title></svelte:head>
 
+{#if words}
+	<div class="wordbar" role="toolbar" aria-label="Highlight the selected words">
+		<span class="wb-l mono">highlight words</span>
+		{#each labels.list as h (h.id)}
+			<button class="wsw" style="--c:{paint(h.color)}" title={h.name} aria-label="Highlight the selected words as {h.name}" onmousedown={(e) => e.preventDefault()} onclick={() => highlightWords(h.id)}></button>
+		{/each}
+		<button class="wx" aria-label="Cancel" onmousedown={(e) => e.preventDefault()} onclick={cancelWords}>×</button>
+	</div>
+{/if}
+
 <div class="page">
 	<div class="read-col" bind:this={scroller}>
 		<article class="reader" style="--read-size:{rd.size}px; --read-leading:{rd.leading}; --read-width:{rd.width}px">
@@ -288,24 +340,25 @@
 			{#if ch.summary}<p class="summary">{ch.summary}</p>{/if}
 			<p class="hint mono">select a verse · shift-click for several · 1–{Math.min(labels.list.length, 9) || 9} highlight · n note · l link</p>
 
-			<ol class="verses">
+			<ol class="verses" bind:this={list}>
 				{#each ch.verses as v, i (v.id)}
 					{@const a = ann[v.number]}
 					{@const hl = a?.highlight ? labelById(a.highlight) : null}
 					{@const isSel = inRange(v.number)}
 					{@const isLast = isSel && v.number === range?.to}
-					<li bind:this={verseEls[i]} id="v{v.number}" class="vrow" class:selected={isSel} class:multi={isSel && multi}
+					<li bind:this={verseEls[i]} id="v{v.number}" data-n={v.number} class="vrow" class:selected={isSel} class:multi={isSel && multi}
 						class:first={isSel && v.number === range?.from} class:last={isLast}>
-						<button class="verse" aria-pressed={isSel} onclick={(e) => onVerseClick(e, v.number)}>
+						<!-- svelte-ignore a11y_no_static_element_interactions -->
+						<div class="verse" role="button" tabindex="0" aria-pressed={isSel} onclick={(e) => onVerseClick(e, v.number)} onkeydown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(v.number); } }}>
 							<span class="num mono">{v.number}</span>
-							<span class="text"><span class="mark" class:hl={!!hl} style={hl ? `--c:${paint(hl.color)}` : ''} title={hl?.name}>{v.text}</span></span>
+							<span class="text"><span class="mark" class:hl={!!hl} style={hl ? `--c:${paint(hl.color)}` : ''} title={hl?.name}>{#each markSegments(v.text, a?.marks) as seg}{#if seg.label_id && labelById(seg.label_id)}<span class="wmark" style="--c:{paint(labelById(seg.label_id).color)}" title={labelById(seg.label_id).name}>{seg.text}</span>{:else}{seg.text}{/if}{/each}</span></span>
 							{#if a?.notes || a?.links}
 								<span class="badges">
 									{#if a.links}<span class="badge link mono">{a.links} {a.links === 1 ? 'link' : 'links'}</span>{/if}
 									{#if a.notes}<span class="badge note mono">{a.notes === 1 ? 'note' : `${a.notes} notes`}</span>{/if}
 								</span>
 							{/if}
-						</button>
+						</div>
 
 						{#if isLast}
 							<div class="tools" role="toolbar" aria-label="Mark up {rangeLabel}">
@@ -320,6 +373,7 @@
 								<button class="tool" onclick={openNotes}>Note<span class="mono key">n</span></button>
 								<button class="tool" onclick={openLinks}>Link<span class="mono key">l</span></button>
 								<button class="tool" onclick={copyVerse}>Copy<span class="mono key">y</span></button>
+								{#if rangeHasWords}<button class="tool" onclick={clearWords} title="Remove the highlights on some words in {rangeLabel}">Clear word highlights</button>{/if}
 								<button class="tool" class:on={extendMode} style="--c:var(--accent)" aria-pressed={extendMode} onclick={() => (extendMode = !extendMode)}>
 									{extendMode ? 'Tap the last verse…' : 'Select more'}<span class="mono key">⇧</span>
 								</button>
@@ -397,6 +451,21 @@
 		display: flex; gap: 16px; padding: 12px 16px; border-radius: 8px; cursor: pointer;
 	}
 	.vrow:not(.selected) .verse:hover { background: #0f1318; }
+	.text { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+	.wmark { background: color-mix(in srgb, var(--c) 30%, transparent); box-shadow: inset 0 -2px 0 var(--c); border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+	.wordbar {
+		position: fixed; z-index: 60; left: 50%; transform: translateX(-50%);
+		bottom: calc(24px + env(safe-area-inset-bottom));
+		display: flex; align-items: center; gap: 6px; padding: 8px 10px 8px 14px;
+		background: var(--bg-raised); border: 1px solid var(--accent-line); border-radius: 14px; box-shadow: 0 12px 32px #000c;
+		max-width: calc(100vw - 16px); flex-wrap: nowrap; overflow-x: auto;
+	}
+	@media (max-width: 600px) { .wb-l { display: none; } .wordbar { padding: 6px 8px; gap: 5px; } .wsw { width: 28px !important; height: 28px !important; flex: 0 0 auto; } }
+	@media (max-width: 900px) { .wordbar { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+	.wb-l { font-size: 11px; color: var(--text-faint); margin-right: 4px; }
+	.wsw { width: 30px; height: 30px; border-radius: 8px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 35%, transparent); cursor: pointer; padding: 0; }
+	.wsw:hover { background: var(--c); }
+	.wx { width: 30px; height: 30px; border: 0; background: none; color: var(--text-faint); font-size: 20px; cursor: pointer; }
 	.verse:focus-visible { outline: 2px solid var(--accent); }
 	.num { flex: 0 0 28px; font-size: 13px; font-weight: 600; padding-top: 5px; color: var(--text-faint); }
 	.selected .num { color: var(--accent); }

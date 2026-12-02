@@ -276,6 +276,8 @@
 			</div>
 			<p><strong>Make them yours:</strong> <a href="/account#labels">Account → Highlight labels</a> (or the <strong>✎</strong> at the end of the highlight buttons). Rename any label, pick from 12 colors, drag them into your order (the first nine get number keys), add your own up to nine, or delete one. When you delete a label that's in use, it asks whether to move those highlights to another label or remove them.</p>
 			<p>Choose the same label again to remove it. Your highlights and labels are <strong>only yours</strong>. Nobody else sees them.</p>
+			<h3>Highlight just a few words</h3>
+			<p>{phone ? 'Press and hold on a word, then drag the handles' : 'Click and drag across the words'} you want, even across verses. A bar of your label colors appears at the bottom; tap one. Only those words are marked (a drag that stops mid-word takes the whole word). To remove word highlights, {phone ? 'tap' : 'click'} the verse and choose <strong>Clear word highlights</strong>, or highlight the whole verse instead.</p>
 			<h3>Your highlights, all in one place</h3>
 			<p>The <a href="/highlights">Highlights</a> page{#if !phone} (<kbd>g</kbd> then <kbd>m</kbd>){/if} lists every verse you've marked, in scripture order or newest first. Tap a label to see only those, like every <em>Promise</em> or every <em>Question</em> you've written down to ask about. Narrow it to one book, search the words, change a label, or <strong>copy list</strong> to paste into a lesson or a text.</p>
 			<h3>Several verses at once</h3>

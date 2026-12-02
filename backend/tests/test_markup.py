@@ -204,3 +204,57 @@ def test_passage_for_peek(client):
     long = client.get("/api/passage", params={"start": 1, "end": 1000}).json()
     assert len(long["verses"]) == 200 and long["truncated"]
     assert client.get("/api/passage", params={"start": a + 5, "end": a}).status_code in (400, 422)
+
+
+def test_word_highlights(client):
+    v = client.get("/api/refs/resolve", params={"q": "Alma 32:21"}).json()["start_verse_id"]
+    text = client.get("/api/passage", params={"start": v}).json()["verses"][0]["text"]
+    labels = client.get("/api/highlight-labels").json()["labels"]
+    a, b = labels[0]["id"], labels[2]["id"]
+    i = text.index("faith is not")
+    phrase = "faith is not to have a perfect knowledge of things"
+    ok = client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "label_id": a,
+                                             "start_offset": i, "end_offset": i + len(phrase)})
+    assert ok.status_code == 200
+    ann = client.get("/api/annotations/bofm/alma/32").json()["21"]
+    assert ann["highlight"] is None and ann["marks"] == [{"id": ann["marks"][0]["id"], "label_id": a, "from": i, "to": i + len(phrase)}]
+    # the highlights page shows the words
+    item = next(x for x in client.get("/api/highlights").json()["items"] if x["kind"] == "verse" and x["words"])
+    assert item["words"] == phrase and item["ref"]["label"] == "Alma 32:21"
+    # an overlapping word highlight replaces it; a separate one sits beside it
+    client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "label_id": b, "start_offset": i + 6, "end_offset": i + 12})
+    client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "label_id": a, "start_offset": 0, "end_offset": 3})
+    marks = client.get("/api/annotations/bofm/alma/32").json()["21"]["marks"]
+    assert sorted((m["from"], m["label_id"]) for m in marks) == [(0, a), (i + 6, b)]
+    # across two verses: cut per verse
+    client.put("/api/highlights", json={"start_verse_id": v + 1, "end_verse_id": v + 2, "label_id": a, "start_offset": 10, "end_offset": 5})
+    ann = client.get("/api/annotations/bofm/alma/32").json()
+    assert ann["22"]["marks"][0]["from"] <= 10 and ann["23"]["marks"][0]["from"] == 0 and ann["23"]["marks"][0]["to"] >= 5
+    # a selection ending at the very start of the next verse stops at the end of this one
+    client.put("/api/highlights", json={"start_verse_id": v + 5, "end_verse_id": v + 6, "label_id": a, "start_offset": 4, "end_offset": 0})
+    ann = client.get("/api/annotations/bofm/alma/32").json()
+    assert "marks" in ann["26"] and "marks" not in ann.get("27", {})
+    # selecting a whole verse exactly is an ordinary whole-verse highlight
+    whole = client.get("/api/passage", params={"start": v + 10}).json()["verses"][0]["text"]
+    client.put("/api/highlights", json={"start_verse_id": v + 10, "end_verse_id": v + 10, "label_id": b, "start_offset": 0, "end_offset": len(whole)})
+    assert client.get("/api/annotations/bofm/alma/32").json()["31"]["highlight"] == b
+    # a selection that starts and ends mid-word takes the whole words
+    client.put("/api/highlights", json={"start_verse_id": v + 3, "end_verse_id": v + 3, "label_id": a, "start_offset": 6, "end_offset": 9})
+    t24 = client.get("/api/passage", params={"start": v + 3}).json()["verses"][0]["text"]
+    m = client.get("/api/annotations/bofm/alma/32").json()["24"]["marks"][0]
+    assert t24[m["from"]:m["to"]] == "now, "     # offsets 6–9 were "w, " -> the whole word "now"
+
+    # bad positions
+    assert client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "label_id": a, "start_offset": 5, "end_offset": 5}).status_code == 422
+    assert client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "label_id": a, "start_offset": 0, "end_offset": 9999}).status_code == 422
+    # whole-verse highlighting (or clearing) a verse replaces its word highlights
+    client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v, "label_id": b})
+    ann = client.get("/api/annotations/bofm/alma/32").json()["21"]
+    assert ann["highlight"] == b and "marks" not in ann
+    # clearing just the words in a verse leaves a whole-verse highlight alone
+    client.put("/api/highlights", json={"start_verse_id": v + 1, "end_verse_id": v + 1, "label_id": b})
+    client.put("/api/highlights", json={"start_verse_id": v + 2, "end_verse_id": v + 2, "label_id": b})
+    assert client.delete("/api/highlights/words", params={"start": v + 1, "end": v + 2}).json()["removed"] == 0
+    client.put("/api/highlights", json={"start_verse_id": v + 5, "end_verse_id": v + 5, "label_id": a, "start_offset": 1, "end_offset": 4})
+    assert client.delete("/api/highlights/words", params={"start": v + 5}).json()["removed"] == 2   # this one + the earlier one in verse 26
+    assert "marks" not in client.get("/api/annotations/bofm/alma/32").json().get("26", {})

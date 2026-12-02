@@ -12,7 +12,7 @@ from app.visibility import (default_share, household_owned, is_shared, legacy_vi
 
 router = APIRouter(prefix="/api", tags=["markup"])
 
-from app.routers.highlights import resolve_label, set_verse_range
+from app.routers.highlights import resolve_label, set_verse_range, set_words, word_marks
 MAX_NOTE_HTML = 50_000
 
 
@@ -116,10 +116,12 @@ def chapter_annotations(volume: str, book: str, chapter: int, conn=Depends(get_c
 
     for h in conn.execute(
             "SELECT start_verse_id, end_verse_id, label_id FROM highlights"
-            " WHERE owner_id = ? AND start_verse_id <= ? AND end_verse_id >= ? ORDER BY id",
+            " WHERE owner_id = ? AND start_verse_id <= ? AND end_verse_id >= ? AND start_offset IS NULL ORDER BY id",
             (user_id, last, first)):
         for vid in range(max(h[0], first), min(h[1], last) + 1):
             slot(vid)["highlight"] = h[2]
+    for vid, marks in word_marks(conn, user_id, first, last).items():
+        slot(vid)["marks"] = marks
 
     vis, vargs = note_visible("n", user_id)
     note_ranges = conn.execute(
@@ -167,7 +169,7 @@ def passage(start: int, end: int | None = None, conn=Depends(get_conn), refs=Dep
         " WHERE v.id BETWEEN ? AND ? ORDER BY v.id", (start, last)).fetchall()
     marks = conn.execute(
         "SELECT start_verse_id, end_verse_id, label_id FROM highlights WHERE owner_id = ?"
-        " AND start_verse_id <= ? AND end_verse_id >= ?", (user_id, last, start)).fetchall()
+        " AND start_verse_id <= ? AND end_verse_id >= ? AND start_offset IS NULL", (user_id, last, start)).fetchall()
     verses = []
     for r in rows:
         hl = next((m["label_id"] for m in marks if m["start_verse_id"] <= r["id"] <= m["end_verse_id"]), None)
@@ -210,7 +212,7 @@ def verse_details(verse_id: int, end: int | None = None, conn=Depends(get_conn),
     _check_range(conn, start, end)
     hl = conn.execute(
         "SELECT label_id FROM highlights WHERE owner_id = ? AND start_verse_id <= ? AND end_verse_id >= ?"
-        " ORDER BY id DESC LIMIT 1", (user_id, start, start)).fetchone()
+        " AND start_offset IS NULL ORDER BY id DESC LIMIT 1", (user_id, start, start)).fetchone()
     vis, vargs = note_visible("n", user_id)
     on = conn.execute(
         f"SELECT n.* FROM notes n WHERE n.start_verse_id <= ? AND n.end_verse_id >= ? AND {vis} ORDER BY n.created_at DESC",
@@ -251,14 +253,31 @@ class HighlightIn(BaseModel):
     end_verse_id: int
     label_id: int | None = None   # one of your labels; leave out (and color) to remove
     color: str | None = None      # older app versions: promise | christ | doctrine | question
+    # only some words: character positions in the first and last verse (end not included)
+    start_offset: int | None = Field(None, ge=0, le=10000)
+    end_offset: int | None = Field(None, ge=0, le=10000)
 
 
 @router.put("/highlights")
 def set_highlight(body: HighlightIn, conn=Depends(get_conn), user_id=Depends(get_user_id)):
     _check_range(conn, body.start_verse_id, body.end_verse_id)
     label = resolve_label(conn, user_id, body.label_id, body.color)
-    set_verse_range(conn, user_id, body.start_verse_id, body.end_verse_id, label)
+    if body.start_offset is not None and body.end_offset is not None:
+        set_words(conn, user_id, body.start_verse_id, body.start_offset, body.end_verse_id, body.end_offset, label)
+    else:
+        set_verse_range(conn, user_id, body.start_verse_id, body.end_verse_id, label)
     return {"label_id": label}
+
+
+@router.delete("/highlights/words")
+def clear_words(start: int, end: int | None = None, conn=Depends(get_conn), user_id=Depends(get_user_id)):
+    """Remove the word highlights in these verses (whole-verse highlights stay)."""
+    end = start if end is None else end
+    _check_range(conn, start, end)
+    with conn:
+        n = conn.execute("DELETE FROM highlights WHERE owner_id = ? AND start_verse_id <= ? AND end_verse_id >= ?"
+                         " AND start_offset IS NOT NULL", (user_id, end, start)).rowcount
+    return {"removed": n}
 
 
 # --- notes ---------------------------------------------------------------------

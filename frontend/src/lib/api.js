@@ -144,6 +144,13 @@ export const api = {
 	verse: (id, end = null) => get(fetch, `/verses/${id}${end && end !== id ? `?end=${end}` : ''}`),
 	setHighlight: (start, end, label_id) =>
 		request(fetch, '/highlights', { method: 'PUT', body: { start_verse_id: start, end_verse_id: end, label_id } }),
+	/** Highlight some words: character positions in the first and last verse (end not included). */
+	highlightWords: (start, startOffset, end, endOffset, label_id) =>
+		request(fetch, '/highlights', {
+			method: 'PUT',
+			body: { start_verse_id: start, end_verse_id: end, start_offset: startOffset, end_offset: endOffset, label_id }
+		}),
+	clearWords: (start, end) => request(fetch, `/highlights/words?start=${start}&end=${end}`, { method: 'DELETE' }),
 
 	notes: (params = {}) => get(fetch, `/notes?${qs(params)}`),
 	createNote: (body_html, start = null, end = null, sharing = {}) =>
