@@ -44,7 +44,13 @@ def _text(el: Tag) -> str:
 def blocks(root: Tag) -> list[tuple[str, str]]:
     """Readable blocks in document order: [(kind, text)] with kind in
     p / h2 / h3 / li / quote. Skips headers, footers, figures and notes."""
-    out: list[tuple[str, str]] = []
+    return [(b["kind"], b["text"]) for b in rich_blocks(root)]
+
+
+def rich_blocks(root: Tag) -> list[dict]:
+    """Like blocks(), plus each block's data-aid (footnotes point at it) and
+    its links: [{kind, text, aid, links: [{text, href}]}]."""
+    out: list[dict] = []
     for el in root.find_all(_BLOCK_TAGS):
         if el.find_parent(["header", "footer", "figure", "nav", "aside"]):
             continue
@@ -55,11 +61,41 @@ def blocks(root: Tag) -> list[tuple[str, str]]:
             continue
         if el.name in ("li", "blockquote") and el.find_parent(["li", "blockquote"]):
             continue
+        aid = el.get("data-aid") or next((d.get("data-aid") for d in el.find_all(attrs={"data-aid": True})), None)
+        links = links_in(el)
         text = _text(el)
         if not text or text.startswith("©"):
             continue
         kind = {"blockquote": "quote"}.get(el.name, el.name)
-        out.append((kind, text))
+        out.append({"kind": kind, "text": text, "aid": aid, "links": links})
+    return out
+
+
+def links_in(el: Tag) -> list[dict]:
+    """The links inside an element, in order: [{text, href}]. Footnote markers aren't links."""
+    out = []
+    for a in el.select("a[href]"):
+        if "note-ref" in (a.get("class") or []):
+            continue
+        text = re.sub(r"\s+", " ", a.get_text(" ", strip=True).replace("\xa0", " ")).strip()
+        if text:
+            out.append({"text": text, "href": a["href"].replace("&amp;", "&")})
+    return out
+
+
+def footnotes(notes: dict | None) -> dict[str, list[dict]]:
+    """The content API's footnotes ({"note1": {marker, pid, text}}) grouped by
+    the paragraph they belong to: {aid: [{marker, text, links}]}."""
+    out: dict[str, list[dict]] = {}
+    for n in (notes or {}).values():
+        if not isinstance(n, dict) or not n.get("pid"):
+            continue
+        soup = BeautifulSoup(n.get("text") or "", "html.parser")
+        text = _text(BeautifulSoup(str(soup), "html.parser"))
+        if not text:
+            continue
+        out.setdefault(str(n["pid"]), []).append(
+            {"marker": (n.get("marker") or "").rstrip(".") or "*", "text": text, "links": links_in(soup)})
     return out
 
 
@@ -87,8 +123,10 @@ def conference_talk_uris(body_html: str, year: int, month: str) -> list[str]:
     return out
 
 
-def church_page(body_html: str) -> dict:
-    """Title, author, role and paragraphs from a content-API body."""
+def church_page(body_html: str, notes: dict | None = None) -> dict:
+    """Title, author, role and paragraphs from a content-API body.
+
+    "rich" has each block's links and footnotes (pass the API's content.footnotes)."""
     soup = BeautifulSoup(body_html, "html.parser")
     title = _first(soup, "h1") or ""
     author = _first(soup, ".author-name")
@@ -96,8 +134,13 @@ def church_page(body_html: str) -> dict:
     kicker = _first(soup, ".kicker")
     title_number = _first(soup, ".title-number")
     root = soup.select_one(".body-block") or soup
+    rich = rich_blocks(root)
+    by_aid = footnotes(notes)
+    for b in rich:
+        b["notes"] = by_aid.get(b["aid"] or "", [])
     return {"title": title, "author": _clean_author(author), "author_role": role,
-            "kicker": kicker, "title_number": title_number, "blocks": blocks(root)}
+            "kicker": kicker, "title_number": title_number,
+            "blocks": [(b["kind"], b["text"]) for b in rich], "rich": rich}
 
 
 def _clean_author(name: str | None) -> str | None:

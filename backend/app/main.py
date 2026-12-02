@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from app import db
 from app.deps import current_session
 from app.refs import RefIndex
-from app.routers import accounts, docs, graph, journal, library, markup, plans, search, social, twofactor, security_log, highlights, backups as backups_router, export
+from app.routers import accounts, docs, graph, journal, library, markup, plans, search, social, twofactor, security_log, highlights, backups as backups_router, export, lessons
 from app import backups
 import asyncio
 from app import netinfo
@@ -38,8 +38,9 @@ async def lifespan(app: FastAPI):
     if AUTO_IMPORT and db.library_is_empty(conn):
         from scripts import import_scriptures
         import_scriptures.run(conn=conn)
-    app.state.conn = conn
-    app.state.refs = RefIndex(conn)
+    app.state.conn = conn                       # for startup work and tests
+    app.state.db = db.Pool(db.DB_PATH)          # each request borrows its own connection
+    app.state.refs = RefIndex(db.Locked(db.DB_PATH))
     # unlocked journal keys, by session; memory only, gone on restart
     app.state.journal_keys = {}
     # nightly backups (see app/backups.py); runs in the background
@@ -47,6 +48,8 @@ async def lifespan(app: FastAPI):
     yield
     if task:
         task.cancel()
+    app.state.db.close()
+    app.state.refs.conn.close()
     conn.close()
 
 
@@ -66,6 +69,7 @@ app.include_router(highlights.router, dependencies=[Depends(current_session)])
 app.include_router(journal.router, dependencies=[Depends(current_session)])
 app.include_router(social.router, dependencies=[Depends(current_session)])
 app.include_router(export.router, dependencies=[Depends(current_session)])
+app.include_router(lessons.router, dependencies=[Depends(current_session)])
 app.include_router(backups_router.router, dependencies=[Depends(current_session)])
 
 

@@ -189,3 +189,18 @@ def test_highlights_page(client):
     assert recent["items"][0]["ref"]["label"] == "Genesis 1:1" and recent["next"] == 1
     talks = client.get("/api/highlights", params={"source": "talks"}).json()
     assert all(i["kind"] == "para" for i in talks["items"])
+
+
+def test_passage_for_peek(client):
+    a = client.get("/api/refs/resolve", params={"q": "Alma 32:21"}).json()["start_verse_id"]
+    labels = client.get("/api/highlight-labels").json()["labels"]
+    client.put("/api/highlights", json={"start_verse_id": a + 1, "end_verse_id": a + 1, "label_id": labels[1]["id"]})
+    p = client.get("/api/passage", params={"start": a, "end": a + 2}).json()
+    assert [v["number"] for v in p["verses"]] == [21, 22, 23] and p["ref"]["label"] == "Alma 32:21–23"
+    assert [v["highlight"] for v in p["verses"]] == [None, labels[1]["id"], None]
+    assert "faith is not to have a perfect knowledge" in p["verses"][0]["text"] and not p["truncated"]
+    one = client.get("/api/passage", params={"start": a}).json()
+    assert len(one["verses"]) == 1
+    long = client.get("/api/passage", params={"start": 1, "end": 1000}).json()
+    assert len(long["verses"]) == 200 and long["truncated"]
+    assert client.get("/api/passage", params={"start": a + 5, "end": a}).status_code in (400, 422)

@@ -45,6 +45,20 @@
 	let importError = $state('');
 	let poll;
 
+	let missingExtras = $state(0);
+	const checkExtras = () => api.libraryStatus().then((r) => (missingExtras = r.missing_extras), () => {});
+	checkExtras();
+	async function addExtras() {
+		importError = '';
+		try {
+			await api.startImport({ kind: 'extras' });
+			await refreshJobs();
+			poll ??= setInterval(refreshJobs, 1500);
+		} catch (err) {
+			importError = err.message;
+		}
+	}
+
 	async function refreshJobs() {
 		jobs = await api.importJobs();
 		const running = jobs.some((j) => j.state === 'running');
@@ -52,6 +66,7 @@
 			clearInterval(poll);
 			poll = null;
 			loadLibrary();
+			checkExtras();
 			if (cid) coll = await api.collection(cid);
 		}
 	}
@@ -78,6 +93,7 @@
 	function jobLabel(j) {
 		if (j.kind === 'conference') return `${j.params.month === 4 ? 'April' : 'October'} ${j.params.year} conference`;
 		if (j.kind === 'cfm') return `Come Follow Me ${j.params.year}`;
+		if (j.kind === 'extras') return 'Footnotes & links for earlier imports';
 		return `${j.params.urls.length} BYU ${j.params.urls.length === 1 ? 'speech' : 'speeches'}`;
 	}
 
@@ -141,6 +157,12 @@
 		{#if isAdmin()}
 		<section class="import" aria-labelledby="imp">
 			<h2 id="imp" class="mono">IMPORT</h2>
+			{#if missingExtras > 0}
+				<div class="upgrade">
+					<p><strong>{missingExtras} talks and lessons</strong> were imported before Iron Rod kept their footnotes and links. Add them so references open in place and lessons list their talks. Your highlights and notes stay as they are.</p>
+					<button class="go" onclick={addExtras} disabled={jobs.some((j) => j.state === 'running' && j.kind === 'extras')}>Add footnotes &amp; links</button>
+				</div>
+			{/if}
 			<div class="kinds" role="radiogroup" aria-label="What to import">
 				{#each [['conference', 'General Conference'], ['cfm', 'Come Follow Me'], ['byu', 'BYU Speeches']] as [k, label]}
 					<button role="radio" aria-checked={kind === k} class:on={kind === k} onclick={() => (kind = k)}>{label}</button>
@@ -191,6 +213,8 @@
 </div>
 
 <style>
+	.upgrade { border: 1px solid var(--accent-line); background: var(--accent-dim); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+	.upgrade p { margin: 0; flex: 1 1 320px; font-size: 14px; color: var(--text-soft); }
 	.wrap { max-width: 880px; margin: 0 auto; padding: 36px 24px 80px; display: flex; flex-direction: column; gap: 18px; }
 	h1 { margin: 0; font-family: var(--font-scripture); font-weight: 600; font-size: 36px; }
 	h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: 0.12em; color: var(--text-faint); font-weight: 500; }

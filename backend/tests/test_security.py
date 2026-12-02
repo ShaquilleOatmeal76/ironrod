@@ -217,3 +217,22 @@ def test_security_log(client, ellie, tmp_path, monkeypatch):
     assert secret_pw not in text
     for h in list(audit._log.handlers):
         audit._log.removeHandler(h)
+
+
+def test_many_requests_at_once_dont_trip_over_each_other(client):
+    """Requests run on several threads; each must see the database consistently
+    (a shared connection used to hand back empty rows -> random 'sign in')."""
+    from concurrent.futures import ThreadPoolExecutor
+    v = client.get("/api/refs/resolve", params={"q": "Alma 32:21"}).json()["start_verse_id"]
+    labels = client.get("/api/highlight-labels").json()["labels"]
+
+    def read(_):
+        return client.get("/api/me").status_code
+
+    def write(i):
+        return client.put("/api/highlights", json={"start_verse_id": v, "end_verse_id": v,
+                                                   "label_id": labels[i % 2]["id"]}).status_code
+
+    with ThreadPoolExecutor(12) as ex:
+        codes = list(ex.map(lambda i: read(i) if i % 3 else write(i), range(240)))
+    assert set(codes) == {200}, {c: codes.count(c) for c in set(codes)}

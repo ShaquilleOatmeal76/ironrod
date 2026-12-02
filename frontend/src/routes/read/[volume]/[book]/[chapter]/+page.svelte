@@ -11,6 +11,7 @@
 	import ReadingSettings from '#lib/components/ReadingSettings.svelte';
 	import { reading } from '#lib/prefs.svelte.js';
 	import { palette, registerCommands, pushRecent } from '#lib/commands.svelte.js';
+	import { setPlace } from '#lib/trail.svelte.js';
 
 	let { data } = $props();
 	const ch = $derived(data.chapter);
@@ -63,6 +64,7 @@
 		reader.current = { volume: c.volume, book: c.book, book_title: c.book_title, chapter: c.chapter };
 		rememberLast(c.volume, c.book, c.chapter);
 		pushRecent({ label: `${c.book_title} ${c.chapter}`, href: chapterHref(c.volume, c.book, c.chapter) });
+		setPlace(`${c.book_title} ${c.chapter}`);
 		const m = page.url.hash.match(/^#v(\d+)(?:-(\d+))?$/);
 		const last = c.verses.length;
 		reader.verse = m && Number(m[2] ?? m[1]) <= last ? Number(m[2] ?? m[1]) : null;

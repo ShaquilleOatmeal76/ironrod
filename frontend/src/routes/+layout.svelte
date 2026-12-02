@@ -5,7 +5,11 @@
 	import '../app.css';
 
 	import { onMount } from 'svelte';
-	import { goto, beforeNavigate } from '$app/navigation';
+	import { goto, beforeNavigate, afterNavigate } from '$app/navigation';
+	import Peek from '#lib/components/Peek.svelte';
+	import TrailChip from '#lib/components/TrailChip.svelte';
+	import LessonBar from '#lib/components/LessonBar.svelte';
+	import { beforeNav, afterNav } from '#lib/trail.svelte.js';
 	import { updated } from '$app/state';
 	import Sidebar from '#lib/components/Sidebar.svelte';
 	import StatusBar from '#lib/components/StatusBar.svelte';
@@ -29,9 +33,11 @@
 
 	// A new version was installed on the server while this page was open: switch
 	// to it with a normal page load on the next tap, instead of mixing old and new.
-	beforeNavigate(({ willUnload, to }) => {
+	beforeNavigate(({ willUnload, to, from, type }) => {
 		if (updated.current && !willUnload && to?.url) location.href = to.url.href;
+		else if (!willUnload) beforeNav(from, to, type);
 	});
+	afterNavigate(() => afterNav());
 
 	// Commands that work on every page.
 	$effect(() => {
@@ -177,6 +183,7 @@
 	</header>
 
 	<InstallHelp />
+	<TrailChip />
 
 	<div class="body">
 		<Sidebar volumes={data.volumes} />
@@ -185,10 +192,12 @@
 		</main>
 	</div>
 
+	<LessonBar />
 	<StatusBar />
 	<MobileNav />
 </div>
 
+<Peek />
 <SuggestPopup />
 <CommandPalette />
 <ShortcutsHelp />

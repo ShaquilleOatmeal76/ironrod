@@ -55,11 +55,12 @@ class Ref:
 
 
 class RefIndex:
-    def __init__(self, conn: sqlite3.Connection):
+    def __init__(self, conn):
+        # a connection; the app passes a db.Locked one, which every request can share
         self.conn = conn
         self.books: dict[int, Book] = {}
         self.by_key: dict[str, Book] = {}
-        rows = conn.execute(
+        rows = self.conn.execute(
             "SELECT b.id, b.slug, b.title, b.short_title, v.slug AS volume,"
             "       (SELECT COUNT(*) FROM chapters c WHERE c.book_id = b.id) AS chapters"
             " FROM books b JOIN volumes v ON v.id = b.volume_id ORDER BY b.position")
@@ -198,6 +199,14 @@ def parse_many(index: "RefIndex", text: str) -> list[tuple[int, int]]:
             continue
         m = _SEG_RE.match(seg)
         if not m:
+            # a whole book ("Micah; Nahum; Habakkuk"), only when it's exactly a book's name
+            whole = index.by_key.get(key(seg))
+            if whole:
+                book = whole
+                first = _chapter_bounds(index.conn, whole.id, 1)
+                last = _chapter_bounds(index.conn, whole.id, whole.chapters)
+                if first[0] is not None and last[0] is not None:
+                    out.append((first[0], last[1]))
             continue
         if m["book"]:
             found = index.find_book(m["book"])

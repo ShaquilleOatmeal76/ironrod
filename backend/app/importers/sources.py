@@ -9,7 +9,7 @@ import re
 import sqlite3
 from typing import Callable
 
-from app.importers import fetch, parse
+from app.importers import extras, fetch, parse
 from app.refs import RefIndex, parse_many
 
 CHURCH = "https://www.churchofjesuschrist.org"
@@ -56,7 +56,17 @@ def save_doc(conn: sqlite3.Connection, collection_id: int, source_uri: str, sour
         conn.executemany(
             "INSERT INTO doc_paras (doc_id, position, kind, text) VALUES (?, ?, ?, ?)",
             [(doc_id, i + 1, k, t) for i, (k, t) in enumerate(page["blocks"])])
+        if "rich" in page:
+            extras.save(conn, doc_id, page["rich"])
+        else:
+            conn.execute("UPDATE docs SET extras = 1 WHERE id = ?", (doc_id,))
     return doc_id
+
+
+def church_content(data: dict) -> dict:
+    """A content-API reply -> parsed page, with its footnotes."""
+    content = data.get("content") or {}
+    return parse.church_page(content.get("body") or "", content.get("footnotes"))
 
 
 # --- General Conference -------------------------------------------------------------
@@ -78,7 +88,7 @@ def conference(conn, year: int, month: int, report: Report = _noop) -> int:
         data = _church(uri)
         if not data:
             continue
-        page = parse.church_page(data["content"]["body"])
+        page = church_content(data)
         if not page["blocks"]:
             continue
         page["date_label"] = label
@@ -117,7 +127,7 @@ def come_follow_me(conn, refs: RefIndex, year: int, report: Report = _noop) -> i
         data = _church(e["uri"])
         if not data:
             continue
-        page = parse.church_page(data["content"]["body"])
+        page = church_content(data)
         reading, ranges = _reading(refs, [rest, page["title"], e.get("subtitle"), page.get("kicker"),
                                           *[t for _, t in page["blocks"][:4]]])
         page["title"] = _lesson_title(page.get("title_number"), page["title"], e["title"])
@@ -195,3 +205,42 @@ def byu_speeches(conn, urls: list[str], report: Report = _noop) -> int:
         added += 1
     report(len(clean), len(clean), f"{added} new speeches")
     return added
+
+
+# --- links & footnotes for pages imported before they were kept -----------------------
+def _fill_reading(conn, doc_id: int, page: dict):
+    """Lessons whose reading is whole books ("Micah; Nahum") got no chapters
+    before Iron Rod understood those; work them out again."""
+    if conn.execute("SELECT 1 FROM doc_readings WHERE doc_id = ?", (doc_id,)).fetchone():
+        return
+    if not conn.execute("SELECT 1 FROM docs d JOIN collections c ON c.id = d.collection_id"
+                        " WHERE d.id = ? AND c.kind = 'cfm'", (doc_id,)).fetchone():
+        return
+    reading, ranges = _reading(RefIndex(conn), [page["title"], page.get("title_number"),
+                                                *[t for _, t in page["blocks"][:4]]])
+    if ranges:
+        conn.execute("UPDATE docs SET reading = ? WHERE id = ?", (reading, doc_id))
+        conn.executemany("INSERT OR IGNORE INTO doc_readings VALUES (?, ?, ?)", [(doc_id, a, b) for a, b in ranges])
+
+
+
+def refresh_extras(conn, report: Report = _noop) -> int:
+    """Fetch Church pages imported before links and footnotes were kept, and add them.
+    Paragraph text, highlights and notes are left exactly as they are."""
+    todo = conn.execute("SELECT id, source_uri FROM docs WHERE extras = 0 AND source_uri LIKE '/%'"
+                        " ORDER BY id").fetchall()
+    done = 0
+    for i, (doc_id, uri) in enumerate(todo):
+        report(i, len(todo), uri.rsplit("/", 1)[-1].replace("-", " "))
+        data = _church(uri)
+        if not data:
+            continue
+        page = church_content(data)
+        with conn:
+            extras.save(conn, doc_id, page["rich"])
+            _fill_reading(conn, doc_id, page)
+        done += 1
+    with conn:   # BYU speeches and anything else without links
+        conn.execute("UPDATE docs SET extras = 1 WHERE extras = 0 AND source_uri NOT LIKE '/%'")
+    report(len(todo), len(todo), f"{done} pages updated")
+    return done

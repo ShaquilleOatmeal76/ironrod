@@ -8,6 +8,9 @@
 	import { session } from '#lib/session.svelte.js';
 	import { palette, registerCommands, pushRecent } from '#lib/commands.svelte.js';
 	import ParaPanel from '#lib/components/ParaPanel.svelte';
+	import LessonCard from '#lib/components/LessonCard.svelte';
+	import { openPeek, linkTarget, segments } from '#lib/peek.svelte.js';
+	import { setPlace } from '#lib/trail.svelte.js';
 	import SidePanel from '#lib/components/SidePanel.svelte';
 
 	let { data } = $props();
@@ -37,6 +40,7 @@
 		reader.current = null;
 		reader.verse = null;
 		pushRecent({ label: d.title, href: `/doc/${d.id}` });
+		setPlace(d.kind === 'cfm' ? `Lesson: ${d.title}` : d.title);
 		const m = page.url.hash.match(/^#p(\d+)$/);
 		sel = m ? Number(m[1]) : null;
 		sheetOpen = false;
@@ -85,6 +89,27 @@
 			flash('copied');
 		} catch {
 			flash('copy not allowed here');
+		}
+	}
+
+	/** A link inside a paragraph or footnote: peek at scripture, open pages, or the Church site. */
+	function follow(e, link) {
+		e.stopPropagation();
+		const t = linkTarget(link);
+		if ('peek' in t) {
+			e.preventDefault();
+			openPeek(link);
+		}
+	}
+	/** Footnote references worth a chip under the paragraph (scripture and pages). */
+	const noteChips = (p) =>
+		(p.footnotes ?? []).flatMap((n) => n.links.filter((l) => l.kind !== 'web').map((l) => ({ ...l, marker: n.marker })));
+
+	function paraKey(e, pos) {
+		if (e.target !== e.currentTarget) return;
+		if (e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault();
+			select(pos);
 		}
 	}
 
@@ -148,7 +173,8 @@
 				<a href={splitHref}>split view <span class="key">s</span></a>
 				<a href={doc.source_url} target="_blank" rel="noopener noreferrer">original ↗</a>
 			</div>
-			<p class="hint mono">select a paragraph · 1–9 highlight · n note · l link to a verse</p>
+			{#if doc.kind === 'cfm'}<LessonCard docId={doc.id} />{/if}
+			<p class="hint mono">tap a reference to read it here · select a paragraph · 1–9 highlight · n note</p>
 
 			<div class="paras">
 				{#each paras as p (p.id)}
@@ -157,16 +183,24 @@
 						<svelte:element this={p.kind} class="sec">{p.text}</svelte:element>
 					{:else}
 						<div class="prow" class:selected={sel === p.position} bind:this={els[p.position]} id="p{p.position}">
-							<button class="para k-{p.kind}" aria-pressed={sel === p.position} onclick={(e) => { if (/** @type {HTMLElement} */ (e.target).closest('.badges')) { select(p.position, false); sheetOpen = true; } else select(p.position); }}>
+							<!-- svelte-ignore a11y_no_static_element_interactions -->
+							<div class="para k-{p.kind}" role="button" tabindex="0" aria-pressed={sel === p.position} onkeydown={(e) => paraKey(e, p.position)} onclick={(e) => { if (/** @type {HTMLElement} */ (e.target).closest('a, .ref')) return; if (/** @type {HTMLElement} */ (e.target).closest('.badges')) { select(p.position, false); sheetOpen = true; } else select(p.position); }}>
 								<span class="num mono">{p.position}</span>
-								<span class="text"><span class="mark" class:hl={!!hl} style={hl ? `--c:${paint(hl.color)}` : ''} title={hl?.name}>{p.text}</span></span>
+								<span class="text"><span class="mark" class:hl={!!hl} style={hl ? `--c:${paint(hl.color)}` : ''} title={hl?.name}>{#each segments(p.text, p.refs) as seg}{#if !seg.link}{seg.text}{:else}{@const t = linkTarget(seg.link)}{#if 'peek' in t}<button class="ref" onclick={(e) => follow(e, seg.link)}>{seg.text}</button>{:else}<a class="ref" href={t.href} target={t.external ? '_blank' : undefined} rel={t.external ? 'noopener noreferrer' : undefined}>{seg.text}{#if t.external}<span class="ext" aria-label="(opens the Church site)">↗</span>{/if}</a>{/if}{/if}{/each}</span>{#if noteChips(p).length}<span class="chips">{#each noteChips(p) as c}{@const t = linkTarget(c)}{#if 'peek' in t}<button class="nchip mono" onclick={(e) => follow(e, c)}><sup>{c.marker}</sup>{c.label ?? c.text}</button>{:else}<a class="nchip mono" href={t.href} target={t.external ? '_blank' : undefined} rel={t.external ? 'noopener noreferrer' : undefined}><sup>{c.marker}</sup>{c.text}{#if t.external} ↗{/if}</a>{/if}{/each}</span>{/if}</span>
 								{#if p.notes || p.links}
 									<span class="badges">
 										{#if p.links}<span class="badge link mono">{p.links} {p.links === 1 ? 'link' : 'links'}</span>{/if}
 										{#if p.notes}<span class="badge note mono">{p.notes === 1 ? 'note' : `${p.notes} notes`}</span>{/if}
 									</span>
 								{/if}
-							</button>
+							</div>
+							{#if sel === p.position && p.footnotes?.length}
+								<ol class="fnotes">
+									{#each p.footnotes as n}
+										<li><span class="mono fm">{n.marker}</span><span>{#each segments(n.text, n.links) as seg}{#if !seg.link}{seg.text}{:else}{@const t = linkTarget(seg.link)}{#if 'peek' in t}<button class="ref" onclick={(e) => follow(e, seg.link)}>{seg.text}</button>{:else}<a class="ref" href={t.href} target={t.external ? '_blank' : undefined} rel={t.external ? 'noopener noreferrer' : undefined}>{seg.text}</a>{/if}{/if}{/each}</span></li>
+									{/each}
+								</ol>
+							{/if}
 							{#if sel === p.position}
 								<div class="tools" role="toolbar" aria-label="Mark up paragraph {p.position}">
 									{#each labels.list as h (h.id)}
@@ -231,6 +265,18 @@
 	.k-quote .text { color: var(--text-muted); font-style: italic; padding-left: 14px; border-left: 2px solid var(--border-strong); }
 	.k-li .text::before { content: '•'; color: var(--text-faint); margin-right: 10px; }
 	.mark.hl { background: color-mix(in srgb, var(--c) 16%, transparent); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--c) 60%, transparent); border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+	.ref { all: unset; color: var(--hl-doctrine); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--hl-doctrine) 45%, transparent); text-underline-offset: 3px; cursor: pointer; border-radius: 2px; }
+	.ref:hover { text-decoration-color: var(--hl-doctrine); }
+	.ref:focus-visible { outline: 2px solid var(--accent); }
+	.ext { font-size: 0.7em; margin-left: 2px; vertical-align: super; color: var(--text-faint); }
+	.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+	.nchip { all: unset; font-size: 11.5px; line-height: 1; padding: 5px 8px; border-radius: 12px; border: 1px solid #2b3b66; color: var(--hl-doctrine); cursor: pointer; white-space: nowrap; }
+	.nchip sup { font-size: 9px; color: var(--text-faint); margin-right: 4px; }
+	.nchip:hover { background: #121a2e; }
+	.nchip:focus-visible { outline: 2px solid var(--accent); }
+	.fnotes { list-style: none; margin: 0 16px 12px 60px; padding: 10px 12px; border-left: 2px solid var(--border-strong); display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: var(--text-muted); line-height: 1.5; }
+	.fnotes li { display: flex; gap: 8px; }
+	.fm { font-size: 11px; color: var(--text-faint); padding-top: 2px; }
 	.badges { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-top: 6px; }
 	.badge { font-size: 11px; border-radius: 4px; padding: 2px 6px; white-space: nowrap; border: 1px solid; }
 	.badge.link { color: var(--accent); border-color: var(--accent-line); }
@@ -252,6 +298,7 @@
 		.para { gap: 10px; padding: 10px; }
 		.text { font-size: calc(var(--read-size, 18px) - 1px); }
 		.tools { padding: 0 10px 12px; }
+		.fnotes { margin-left: 10px; }
 		.tool { height: 40px; }
 		.sec { margin-left: 10px; }
 	}

@@ -41,6 +41,38 @@ def para_ref(conn, para_id: int) -> dict | None:
             "label": f"{row['title']}{who} ¶{row['position']}", "text": text}
 
 
+def para_extras(conn, refs, para_ids: list[int]) -> dict[int, dict]:
+    """Links and footnotes for these paragraphs: {para_id: {links, notes}}.
+    A link to another page says which of our docs it is, if it's imported."""
+    out: dict[int, dict] = {}
+    if not para_ids:
+        return out
+    lo, hi = min(para_ids), max(para_ids)
+    notes: dict[int, dict] = {}
+    for n in conn.execute("SELECT id, para_id, marker, text FROM doc_notes WHERE para_id BETWEEN ? AND ?"
+                          " ORDER BY para_id, position", (lo, hi)):
+        notes[n["id"]] = {"marker": n["marker"], "text": n["text"], "links": []}
+        out.setdefault(n["para_id"], {"links": [], "notes": []})["notes"].append(notes[n["id"]])
+    targets: dict[str, int] = {}
+    rows = conn.execute("SELECT * FROM doc_links WHERE para_id BETWEEN ? AND ? ORDER BY para_id, position",
+                        (lo, hi)).fetchall()
+    uris = {r["uri"] for r in rows if r["kind"] in ("doc", "help") and r["uri"]}
+    if uris:
+        q = ",".join("?" * len(uris))
+        targets = {r[0]: r[1] for r in conn.execute(f"SELECT source_uri, id FROM docs WHERE source_uri IN ({q})", list(uris))}
+    for r in rows:
+        link = {"text": r["text"], "kind": r["kind"], "uri": r["uri"],
+                "start_verse_id": r["start_verse_id"], "end_verse_id": r["end_verse_id"],
+                "doc_id": targets.get(r["uri"])}
+        if r["kind"] == "scripture":
+            link["label"] = refs.label(r["start_verse_id"], r["end_verse_id"])
+        if r["note_id"] and r["note_id"] in notes:
+            notes[r["note_id"]]["links"].append(link)
+        else:
+            out.setdefault(r["para_id"], {"links": [], "notes": []})["links"].append(link)
+    return out
+
+
 # --- browse ---------------------------------------------------------------------
 @router.get("/library")
 def library(conn=Depends(get_conn)):
@@ -50,6 +82,13 @@ def library(conn=Depends(get_conn)):
             " LEFT JOIN docs d ON d.collection_id = c.id GROUP BY c.id ORDER BY c.sort_key DESC"):
         groups[c["kind"]]["collections"].append(dict(c))
     return list(groups.values())
+
+
+@router.get("/library/status")
+def library_status(conn=Depends(get_conn)):
+    """How many pages were imported before links and footnotes were kept."""
+    return {"missing_extras": conn.execute(
+        "SELECT COUNT(*) FROM docs WHERE extras = 0 AND source_uri LIKE '/%'").fetchone()[0]}
 
 
 @router.get("/collections/{collection_id}")
@@ -88,8 +127,12 @@ def read_doc(doc_id: int, conn=Depends(get_conn), refs=Depends(get_refs), user_i
                 f"SELECT para_id, COUNT(*) FROM para_links l WHERE para_id BETWEEN ? AND ? AND {hh} GROUP BY para_id",
                 (lo, hi, *hargs)):
             ann.setdefault(pid, {"highlight": None, "notes": 0, "links": 0})["links"] = n
+    extra = para_extras(conn, refs, ids)
     for p in paras:
         p.update(ann.get(p["id"], {"highlight": None, "notes": 0, "links": 0}))
+        own = extra.get(p["id"], {"links": [], "notes": []})
+        p["refs"] = own["links"]          # links in the page itself
+        p["footnotes"] = own["notes"]     # its footnotes (each with its own links)
     readings = [refs.describe(a, b) for a, b in conn.execute(
         "SELECT start_verse_id, end_verse_id FROM doc_readings WHERE doc_id = ? ORDER BY start_verse_id", (doc_id,))]
     sib = conn.execute(
@@ -196,7 +239,7 @@ def cfm_week(on: str | None = None, conn=Depends(get_conn), refs=Depends(get_ref
 
 # --- importing ---------------------------------------------------------------------------
 class ImportIn(BaseModel):
-    kind: str = Field(pattern="^(conference|cfm|byu)$")
+    kind: str = Field(pattern="^(conference|cfm|byu|extras)$")
     year: int | None = Field(None, ge=1971, le=2100)
     month: int | None = Field(None, ge=1, le=12)
     urls: list[str] = Field(default_factory=list, max_length=200)
@@ -214,6 +257,8 @@ def start_import(body: ImportIn, _admin=Depends(require_admin)):
         if not body.year or body.year < 2022:
             raise HTTPException(422, "Pick a year from 2022 on")
         params = {"year": body.year}
+    elif body.kind == "extras":
+        params = {}
     else:
         if not body.urls:
             raise HTTPException(422, "Paste at least one speech link")

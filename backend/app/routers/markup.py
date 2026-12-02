@@ -150,6 +150,34 @@ def chapter_annotations(volume: str, book: str, chapter: int, conn=Depends(get_c
     return out
 
 
+# --- a passage, for reading in place ("peek") ---------------------------------
+PASSAGE_MAX = 200
+
+
+@router.get("/passage")
+def passage(start: int, end: int | None = None, conn=Depends(get_conn), refs=Depends(get_refs),
+            user_id=Depends(get_user_id)):
+    """The verses of a range with their numbers and my highlights, for showing a
+    reference without leaving the page. Long ranges stop after 200 verses."""
+    end = start if end is None else end
+    _check_range(conn, start, end)
+    last = min(end, start + PASSAGE_MAX - 1)
+    rows = conn.execute(
+        "SELECT v.id, v.number, v.text, c.number AS chapter FROM verses v JOIN chapters c ON c.id = v.chapter_id"
+        " WHERE v.id BETWEEN ? AND ? ORDER BY v.id", (start, last)).fetchall()
+    marks = conn.execute(
+        "SELECT start_verse_id, end_verse_id, label_id FROM highlights WHERE owner_id = ?"
+        " AND start_verse_id <= ? AND end_verse_id >= ?", (user_id, last, start)).fetchall()
+    verses = []
+    for r in rows:
+        hl = next((m["label_id"] for m in marks if m["start_verse_id"] <= r["id"] <= m["end_verse_id"]), None)
+        verses.append({"id": r["id"], "number": r["number"], "chapter": r["chapter"], "text": r["text"], "highlight": hl})
+    vis, vargs = note_visible("n", user_id)
+    notes = conn.execute(f"SELECT COUNT(*) FROM notes n WHERE n.start_verse_id <= ? AND n.end_verse_id >= ? AND {vis}",
+                         (end, start, *vargs)).fetchone()[0]
+    return {"ref": refs.describe(start, end), "verses": verses, "truncated": last < end, "notes": notes}
+
+
 # --- one verse in detail -------------------------------------------------------
 @router.get("/verses/{verse_id}")
 def verse_details(verse_id: int, end: int | None = None, conn=Depends(get_conn), refs=Depends(get_refs),

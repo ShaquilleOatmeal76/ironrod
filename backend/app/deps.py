@@ -10,9 +10,14 @@ SESSION_COOKIE = "ironrod_session"
 
 
 def get_conn(request: Request):
-    # One SQLite connection is opened at startup and shared (see main.py).
-    # Fine for a family-sized app; reads run concurrently thanks to WAL mode.
-    return request.app.state.conn
+    """A database connection for this request alone (see db.Pool for why).
+    Everything in one request shares it; it goes back to the pool afterwards."""
+    pool = request.app.state.db
+    conn = pool.acquire()
+    try:
+        yield conn
+    finally:
+        pool.release(conn)
 
 
 def get_refs(request: Request):
@@ -20,7 +25,7 @@ def get_refs(request: Request):
     return request.app.state.refs
 
 
-def current_session(request: Request) -> dict:
+def current_session(request: Request, conn=Depends(get_conn)) -> dict:
     """The signed-in person, from their session cookie. 401 if not signed in."""
     cached = getattr(request.state, "session", None)
     if cached:
@@ -29,7 +34,6 @@ def current_session(request: Request) -> dict:
     if not token:
         raise HTTPException(401, "Sign in required")
     th = token_hash(token)
-    conn = request.app.state.conn
     row = conn.execute(
         "SELECT s.user_id, s.expires_at, s.last_seen, u.role, u.household_id, u.active, u.display_name, u.username"
         " FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?", (th,)).fetchone()

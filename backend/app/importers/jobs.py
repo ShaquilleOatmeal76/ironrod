@@ -41,6 +41,8 @@ def _run(job):
             job["added"] = sources.conference(conn, p["year"], p["month"], report)
         elif job["kind"] == "cfm":
             job["added"] = sources.come_follow_me(conn, RefIndex(conn), p["year"], report)
+        elif job["kind"] == "extras":
+            job["added"] = sources.refresh_extras(conn, report)
         elif job["kind"] == "byu":
             job["added"] = sources.byu_speeches(conn, p["urls"], report)
         job["state"] = "done"

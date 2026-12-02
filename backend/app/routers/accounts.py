@@ -80,7 +80,7 @@ def _me(conn, user_id: int, request: Request, th: str | None = None) -> dict:
 def auth_status(request: Request, conn=Depends(get_conn)):
     setup_needed = conn.execute("SELECT COUNT(*) FROM users WHERE password_hash IS NOT NULL").fetchone()[0] == 0
     try:
-        s = current_session(request)
+        s = current_session(request, conn)
         return {"setup_needed": False, "signed_in": True, "me": _me(conn, s["user_id"], request, s["token_hash"])}
     except HTTPException:
         return {"setup_needed": setup_needed, "signed_in": False, "me": None}

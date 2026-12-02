@@ -174,6 +174,10 @@ export const api = {
 	cfmWeek: (on) => get(fetch, `/cfm/week?${qs({ on })}`),
 	startImport: (body) => request(fetch, '/import', { method: 'POST', body }),
 	importJobs: () => get(fetch, '/import/jobs'),
+	libraryStatus: () => get(fetch, '/library/status'),
+	passage: (start, end = null) => get(fetch, `/passage?start=${start}${end && end !== start ? `&end=${end}` : ''}`),
+	lessonPlan: (docId) => get(fetch, `/lessons/${docId}`),
+	lessonDone: (docId, item, done = true) => request(fetch, `/lessons/${docId}/done`, { method: 'PUT', body: { item, done } }),
 
 	// plans & tracking
 	markRead: (volume, book, chapter, read = true) =>
