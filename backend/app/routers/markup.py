@@ -178,6 +178,29 @@ def passage(start: int, end: int | None = None, conn=Depends(get_conn), refs=Dep
     return {"ref": refs.describe(start, end), "verses": verses, "truncated": last < end, "notes": notes}
 
 
+def cited_by(conn, start: int, end: int, limit: int = 30) -> list[dict]:
+    """Imported pages that point to these verses: study helps first, then talks,
+    lessons, hymns and books. [{doc_id, title, kind, collection, para, text}]"""
+    rows = conn.execute(
+        "SELECT d.id, d.title, d.author, c.kind, c.title AS collection, p.position, p.text,"
+        " CASE c.kind WHEN 'help' THEN 0 WHEN 'conference' THEN 1 WHEN 'cfm' THEN 2 ELSE 3 END AS rank"
+        " FROM doc_links l JOIN doc_paras p ON p.id = l.para_id JOIN docs d ON d.id = p.doc_id"
+        " JOIN collections c ON c.id = d.collection_id"
+        " WHERE l.kind = 'scripture' AND l.start_verse_id <= ? AND l.end_verse_id >= ?"
+        " ORDER BY rank, d.published DESC, d.id, p.position", (end, start)).fetchall()
+    out, seen = [], set()
+    for r in rows:
+        if r["id"] in seen:
+            continue
+        seen.add(r["id"])
+        text = r["text"] if len(r["text"]) <= 180 else r["text"][:177].rsplit(" ", 1)[0] + "…"
+        out.append({"doc_id": r["id"], "title": r["title"], "author": r["author"], "kind": r["kind"],
+                    "collection": r["collection"], "para": r["position"], "text": text})
+        if len(out) >= limit:
+            break
+    return out
+
+
 # --- one verse in detail -------------------------------------------------------
 @router.get("/verses/{verse_id}")
 def verse_details(verse_id: int, end: int | None = None, conn=Depends(get_conn), refs=Depends(get_refs),
@@ -214,6 +237,7 @@ def verse_details(verse_id: int, end: int | None = None, conn=Depends(get_conn),
                       "author": person(conn, l["owner_id"]), "mine": l["owner_id"] == user_id})
     return {
         "ref": refs.describe(start, end),
+        "cited_by": cited_by(conn, start, end),
         "highlight": hl[0] if hl else None,
         "notes": [note_dict(conn, refs, n, "on", user_id) for n in on]
                  + [note_dict(conn, refs, n, "mentions", user_id) for n in mentioned],

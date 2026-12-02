@@ -12,7 +12,8 @@ from app.importers import jobs
 
 router = APIRouter(prefix="/api", tags=["docs"])
 
-KIND_TITLES = {"conference": "General Conference", "byu": "BYU Speeches", "cfm": "Come Follow Me"}
+KIND_TITLES = {"conference": "General Conference", "cfm": "Come Follow Me", "help": "Study helps",
+               "hymns": "Hymns", "book": "Books & manuals", "byu": "BYU Speeches"}
 
 
 def doc_summary(row) -> dict:
@@ -88,7 +89,8 @@ def library(conn=Depends(get_conn)):
 def library_status(conn=Depends(get_conn)):
     """How many pages were imported before links and footnotes were kept."""
     return {"missing_extras": conn.execute(
-        "SELECT COUNT(*) FROM docs WHERE extras = 0 AND source_uri LIKE '/%'").fetchone()[0]}
+        "SELECT COUNT(*) FROM docs WHERE extras = 0 AND source_uri LIKE '/%'").fetchone()[0],
+        "missing_summaries": conn.execute("SELECT COUNT(*) FROM chapters WHERE summary IS NULL").fetchone()[0]}
 
 
 @router.get("/collections/{collection_id}")
@@ -96,7 +98,7 @@ def collection(collection_id: int, conn=Depends(get_conn)):
     c = conn.execute("SELECT * FROM collections WHERE id = ?", (collection_id,)).fetchone()
     if not c:
         raise HTTPException(404, "Collection not found")
-    order = "d.published DESC, d.title" if c["kind"] == "byu" else "d.position"
+    order = {"byu": "d.published DESC, d.title", "help": "d.title COLLATE NOCASE"}.get(c["kind"], "d.position")
     docs = [doc_summary(r) for r in conn.execute(
         f"{DOC_SELECT} WHERE d.collection_id = ? ORDER BY {order}", (collection_id,))]
     return {"id": c["id"], "kind": c["kind"], "title": c["title"], "docs": docs}
@@ -239,7 +241,8 @@ def cfm_week(on: str | None = None, conn=Depends(get_conn), refs=Depends(get_ref
 
 # --- importing ---------------------------------------------------------------------------
 class ImportIn(BaseModel):
-    kind: str = Field(pattern="^(conference|cfm|byu|extras)$")
+    kind: str = Field(pattern="^(conference|cfm|byu|extras|book|summaries)$")
+    url: str | None = Field(None, max_length=400)
     year: int | None = Field(None, ge=1971, le=2100)
     month: int | None = Field(None, ge=1, le=12)
     urls: list[str] = Field(default_factory=list, max_length=200)
@@ -249,6 +252,7 @@ class ImportIn(BaseModel):
 def start_import(body: ImportIn, _admin=Depends(require_admin)):
     if body.kind in jobs.running_kinds():
         raise HTTPException(409, "That kind of import is already running")
+    # one at a time per site keeps it polite; the waiting is in fetch.py
     if body.kind == "conference":
         if not body.year or body.month not in (4, 10):
             raise HTTPException(422, "Pick a year and April or October")
@@ -257,8 +261,16 @@ def start_import(body: ImportIn, _admin=Depends(require_admin)):
         if not body.year or body.year < 2022:
             raise HTTPException(422, "Pick a year from 2022 on")
         params = {"year": body.year}
-    elif body.kind == "extras":
+    elif body.kind in ("extras", "summaries"):
         params = {}
+    elif body.kind == "book":
+        from app.importers.sources import uri_from
+        uri = uri_from(body.url or "")
+        if not uri:
+            raise HTTPException(422, "Paste a Gospel Library link, like https://www.churchofjesuschrist.org/study/manual/preach-my-gospel-2023")
+        if any(j["kind"] == "book" and j["state"] == "running" for j in jobs.all_jobs()):
+            raise HTTPException(409, "A book is already importing; wait for it to finish")
+        params = {"uri": uri}
     else:
         if not body.urls:
             raise HTTPException(422, "Paste at least one speech link")

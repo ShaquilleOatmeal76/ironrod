@@ -33,7 +33,7 @@
 	let scroller;
 	const els = /** @type {Record<number, HTMLElement>} */ ({});
 
-	const KIND_LABEL = { conference: 'GENERAL CONFERENCE', byu: 'BYU SPEECHES', cfm: 'COME FOLLOW ME' };
+	const KIND_LABEL = { conference: 'GENERAL CONFERENCE', byu: 'BYU SPEECHES', cfm: 'COME FOLLOW ME', help: 'STUDY HELPS', hymns: 'HYMNS', book: 'BOOKS' };
 
 	$effect(() => {
 		const d = doc;
@@ -154,7 +154,7 @@
 
 <div class="page">
 	<div class="read-col" bind:this={scroller}>
-		<article class="reader" style="--read-size:{(session.me?.prefs?.reading?.size ?? 19) - 1}px; --read-leading:{session.me?.prefs?.reading?.leading ?? 1.7}; --read-width:{session.me?.prefs?.reading?.width ?? 720}px">
+		<article class="reader kind-{doc.kind}" style="--read-size:{(session.me?.prefs?.reading?.size ?? 19) - 1}px; --read-leading:{session.me?.prefs?.reading?.leading ?? 1.7}; --read-width:{session.me?.prefs?.reading?.width ?? 720}px">
 			<div class="kicker mono">
 				<a href="/library?c={doc.collection_id}">{KIND_LABEL[doc.kind]}</a>
 				{#if doc.date_label}<span aria-hidden="true">·</span><span>{doc.date_label.toUpperCase()}</span>{/if}
@@ -263,6 +263,9 @@
 	.selected .num { color: var(--hl-question); }
 	.text { flex: 1; font-family: var(--font-scripture); font-size: var(--read-size, 18px); line-height: var(--read-leading, 1.7); color: var(--text); }
 	.k-quote .text { color: var(--text-muted); font-style: italic; padding-left: 14px; border-left: 2px solid var(--border-strong); }
+	.kind-hymns .k-quote .text { white-space: pre-line; font-style: normal; color: var(--text); border-left: 0; padding-left: 0; }
+	.kind-hymns .k-li .text::before, .kind-help .k-li .text::before { content: none; }
+	.kind-help .k-li .text { font-size: calc(var(--read-size, 18px) - 2px); }
 	.k-li .text::before { content: '•'; color: var(--text-faint); margin-right: 10px; }
 	.mark.hl { background: color-mix(in srgb, var(--c) 16%, transparent); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--c) 60%, transparent); border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 	.ref { all: unset; color: var(--hl-doctrine); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--hl-doctrine) 45%, transparent); text-underline-offset: 3px; cursor: pointer; border-radius: 2px; }

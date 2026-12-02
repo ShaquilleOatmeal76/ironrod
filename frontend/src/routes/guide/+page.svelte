@@ -235,7 +235,7 @@
 			<h3>Finding your way around</h3>
 			{#if phone}
 				<p>The bar at the bottom has the places you'll use every day: <strong>Read</strong>, <strong>Plans</strong>, <strong>Feed</strong> (what your family is writing) and <strong>Journal</strong>.
-					<strong>More</strong> opens everything else: Notes, Highlights, Talks &amp; lessons, Split view, Family, Account and this guide. The <strong>magnifying glass</strong> (top right) searches.
+					<strong>More</strong> opens everything else: Notes, Highlights, Library, Split view, Family, Account and this guide. The <strong>magnifying glass</strong> (top right) searches.
 					The <strong>☰</strong> button (top left) opens the full list of books. You can rearrange that list with <strong>⚙ customize sidebar</strong> at its bottom. Your <strong>initials</strong> (top right) open your account menu.</p>
 			{:else}
 				<p>The left side lists every book of scripture, with links to the feed, journal, plans, talks and notes above it.
@@ -330,7 +330,14 @@
 		<!-- ───────────────────────── talks -->
 		<section id="talks">
 			<h2><span class="num mono">06</span>Talks &amp; split view</h2>
-			<p>The <a href="/library">Talks &amp; lessons</a> page has General Conference talks, Come Follow Me lessons and BYU speeches. You can highlight and note talk paragraphs just like verses.</p>
+			<p>The <a href="/library">Library</a> has General Conference talks, Come Follow Me lessons, study helps (Guide to the Scriptures, Bible Dictionary, Topical Guide), hymns, Church books like <cite>Preach My Gospel</cite>, and BYU speeches. You can highlight and note their paragraphs just like verses.</p>
+			<h3>Reading references without losing your place</h3>
+			<ul>
+				<li><strong>Tap a blue reference</strong> in a talk, lesson, hymn or study help (or a footnote chip under a paragraph). The verses slide up over the page; highlight or note them right there, then close it and you're exactly where you were. <strong>Open chapter</strong> goes there for real.</li>
+				<li><strong>← back chip:</strong> after following links (lesson → talk → chapter), a chip at the top takes you back to the exact spot you left, one step at a time.</li>
+				<li><strong>This week's study:</strong> a Come Follow Me lesson lists its chapters and talks with checkmarks. <strong>Start</strong> puts a bar at the bottom: <strong>Next ›</strong> checks off what you just read and opens the next one. Tap the middle of the bar to see the whole list.</li>
+				<li><strong>Cited in:</strong> select a verse and its panel lists the study helps, talks and hymns that point to it.</li>
+			</ul>
 			<h3>Split view</h3>
 			<p>Open scripture on one side and a talk on the other. Great when a talk quotes a verse.</p>
 			<ul class="steps">
@@ -500,7 +507,7 @@
 					<li><strong>Lost phone (two-step):</strong> Family → <strong>manage</strong> → Turn off 2-step. People with two-step on show a <span class="mono">2-step</span> tag.</li>
 					<li><strong>Security log:</strong> your initials → <strong>Security log</strong> shows every sign-in, failed attempt, and account change, with where it came from (🌐 internet, 🔒 tailnet, 🏠 home). A few failures from family is normal typing. Lots from one unknown address is someone guessing.</li>
 					<li><strong>Backups:</strong> your initials → <strong>Backups</strong>. Iron Rod copies the whole database every night and keeps two weeks. <strong>Back up now</strong> before anything risky. Those copies live on the server's own disk, so pull them to another machine too (<span class="mono">docs/BACKUPS.md</span> has the script and the restore steps).</li>
-					<li><strong>Import talks:</strong> <a href="/library">Talks &amp; lessons</a> → Import, at the bottom. Only admins can import; everyone can read what's there.</li>
+					<li><strong>Import talks, books and study helps:</strong> <a href="/library">Library</a> → Import, at the bottom. For any book, paste its Gospel Library link. Only admins can import; everyone can read what's there.</li>
 					<li><strong>Sending invites to people outside the house:</strong> they need a way to reach the server (Tailscale for now). Make the link from the same address they'll use.</li>
 				</ul>
 			</section>

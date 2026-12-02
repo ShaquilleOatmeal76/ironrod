@@ -16,7 +16,7 @@
 	const lastId = $derived(endVerseId ?? verseId);
 
 	let details = $state(/** @type {any} */ (null));
-	let tab = $state(/** @type {'notes'|'links'|'graph'} */ ('notes'));
+	let tab = $state(/** @type {'notes'|'links'|'cited'|'graph'} */ ('notes'));
 	let error = $state('');
 	let reloadKey = $state(0);
 
@@ -111,6 +111,8 @@
 
 	const noteCount = $derived(details?.notes.length ?? 0);
 	const linkCount = $derived(details?.links.length ?? 0);
+	const citedCount = $derived(details?.cited_by?.length ?? 0);
+	const KIND = { help: 'STUDY HELP', conference: 'TALK', cfm: 'LESSON', hymns: 'HYMN', book: 'BOOK', byu: 'SPEECH' };
 </script>
 
 <section class="panel" aria-label="Verse details">
@@ -134,6 +136,9 @@
 			<button role="tab" aria-selected={tab === 'links'} class:on={tab === 'links'} onclick={() => (tab = 'links')}>
 				Links <span class="mono n">{linkCount}</span>
 			</button>
+			<button role="tab" aria-selected={tab === 'cited'} class:on={tab === 'cited'} onclick={() => (tab = 'cited')} title="Study helps, talks and hymns that point to this verse">
+				Cited in <span class="mono n">{citedCount}</span>
+			</button>
 			<button role="tab" aria-selected={tab === 'graph'} class:on={tab === 'graph'} onclick={() => (tab = 'graph')}>Graph</button>
 		</div>
 	</header>
@@ -149,6 +154,17 @@
 			{/if}
 			{#each details.notes as note (note.id)}
 				<NoteCard {note} onchanged={changed} />
+			{/each}
+		{:else if tab === 'cited'}
+			{#if citedCount === 0}
+				<p class="muted">Nothing in your library points here yet. Importing study helps (Library → Import → Books &amp; study helps) fills this in for most verses.</p>
+			{/if}
+			{#each details.cited_by as c (c.doc_id)}
+				<a class="cite" href="/doc/{c.doc_id}#p{c.para}">
+					<span class="link-top"><span class="kind mono talk">{KIND[c.kind] ?? 'PAGE'}</span><span class="ctitle">{c.title}</span></span>
+					<span class="snippet">{c.text}</span>
+					<span class="mono why">{c.author ? `${c.author} · ` : ''}{c.collection}</span>
+				</a>
 			{/each}
 		{:else if tab === 'graph'}
 			{#key reloadKey}
@@ -351,4 +367,8 @@
 	}
 	.mini:hover { color: var(--hl-promise); background: var(--surface-hover); }
 	.by { font-size: 11px; color: var(--hl-doctrine); }
+	.cite { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid var(--border); text-decoration: none; color: inherit; }
+	.cite:first-of-type { border-top: 0; }
+	.cite:hover .ctitle { color: var(--accent); }
+	.ctitle { font-size: 14px; color: var(--text); font-weight: 600; }
 </style>

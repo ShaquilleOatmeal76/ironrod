@@ -57,7 +57,7 @@
 			{ id: 'go-read', title: 'Back to reading', group: 'go', keys: 'g r', run: backToReading },
 			{ id: 'new-note', title: 'New note (not tied to a verse)', group: 'notes', run: () => goto('/notes#new') },
 			{ id: 'go-plans', title: 'Plans & today\u2019s reading', group: 'go', keys: 'g p', run: () => goto('/plans') },
-			{ id: 'go-library', title: 'Talks & lessons library', hint: 'conference byu come follow me import', group: 'go', keys: 'g t', run: () => goto('/library') },
+			{ id: 'go-library', title: 'Library: talks, lessons, hymns, study helps', hint: 'conference byu come follow me import hymns guide bible dictionary topical preach my gospel', group: 'go', keys: 'g t', run: () => goto('/library') },
 			{ id: 'go-split', title: 'Split view: scripture + talk', group: 'go', keys: 'g v', run: () => goto('/split') },
 			{ id: 'go-graph', title: 'Study graph', group: 'go', keys: 'g g', run: () => goto('/graph') },
 			{ id: 'new-plan', title: 'Start a reading plan', group: 'go', run: () => goto('/plans') },

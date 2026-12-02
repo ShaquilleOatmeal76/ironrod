@@ -245,3 +245,81 @@ def byu_speech(html: str) -> dict | None:
         "published": published.isoformat() if published else None,
         "blocks": [] if unavailable else blocks(content),
     }
+
+
+# --- books, study helps, hymns --------------------------------------------------------
+def toc_links(body_html: str, uri: str) -> list[dict]:
+    """Every page a book's table of contents lists, in order: [{uri, title, label}].
+    Only pages inside the book (its uri plus a slash) count."""
+    soup = BeautifulSoup(body_html, "html.parser")
+    prefix = f"/study{uri.rstrip('/')}/"
+    out, seen = [], set()
+    for a in soup.select("a.list-tile, nav.manifest a[href]"):
+        href = a.get("href", "").split("?")[0].split("#")[0]
+        if not href.startswith(prefix) or href in seen:
+            continue
+        seen.add(href)
+        out.append({"uri": href[len("/study"):], "title": _first(a, "p.title") or _text(a),
+                    "label": _first(a, "p.primaryMeta, p.title-number")})
+    return out
+
+
+def book_title(body_html: str) -> str:
+    soup = BeautifulSoup(body_html, "html.parser")
+    return _first(soup, "header h1, h1") or ""
+
+
+def study_help_page(body_html: str) -> dict:
+    """A Guide to the Scriptures / Bible Dictionary / Topical Guide entry.
+    These keep their entries in <nav class="index"> lists, which ordinary pages
+    skip, and their "See also" line in a p.title."""
+    soup = BeautifulSoup(body_html, "html.parser")
+    title = _first(soup, "h1") or ""
+    root = soup.select_one(".body-block") or soup
+    rich = []
+    for el in root.find_all(["p", "h2", "h3"]):
+        if el.find_parent(["figure", "footer"]):
+            continue
+        links = links_in(el)
+        text = _text(el)
+        if not text:
+            continue
+        cls = set(el.get("class") or [])
+        kind = el.name if el.name in ("h2", "h3") else ("li" if "entry" in cls else "p")
+        rich.append({"kind": kind, "text": text, "aid": el.get("data-aid"), "links": links, "notes": []})
+    return {"title": title, "author": None, "author_role": None, "blocks": [(b["kind"], b["text"]) for b in rich],
+            "rich": rich}
+
+
+def hymn_page(body_html: str) -> dict:
+    """A hymn: number, title, each verse as one block (lines kept with newlines),
+    the credits, and the scriptures listed under it."""
+    soup = BeautifulSoup(body_html, "html.parser")
+    title = _first(soup, "h1") or ""
+    number = _first(soup, ".song-number")
+    rich = []
+    for stanza in soup.select(".poetry .stanza, .poetry .chorus, .stanza"):
+        if stanza.find_parent(class_="stanza") and stanza.find_parent(class_="stanza") is not stanza:
+            continue
+        lines = [_text(p) for p in stanza.select("p.line, p")]
+        lines = [ln for ln in lines if ln]
+        if lines:
+            rich.append({"kind": "quote", "text": "\n".join(lines), "aid": None, "links": [], "notes": []})
+    credits = [_text(p) for p in soup.select(".citation-info p")]
+    for c in credits:
+        if c:
+            rich.append({"kind": "h3", "text": c, "aid": None, "links": [], "notes": []})
+    body = soup.select_one(".body-block") or soup
+    for p in body.find_all("p", recursive=False):
+        links = links_in(p)
+        text = _text(p)
+        if text:
+            rich.append({"kind": "li", "text": text, "aid": p.get("data-aid"), "links": links, "notes": []})
+    return {"title": title, "author": None, "author_role": None, "number": int(number) if number and number.isdigit() else None,
+            "blocks": [(b["kind"], b["text"]) for b in rich], "rich": rich}
+
+
+def chapter_summary(body_html: str) -> str | None:
+    """The italic summary above a scripture chapter."""
+    soup = BeautifulSoup(body_html, "html.parser")
+    return _first(soup, "p.study-summary")

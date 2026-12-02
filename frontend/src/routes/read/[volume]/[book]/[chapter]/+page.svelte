@@ -285,6 +285,7 @@
 					</div>
 				{/if}
 			</div>
+			{#if ch.summary}<p class="summary">{ch.summary}</p>{/if}
 			<p class="hint mono">select a verse · shift-click for several · 1–{Math.min(labels.list.length, 9) || 9} highlight · n note · l link</p>
 
 			<ol class="verses">
@@ -451,4 +452,5 @@
 		.tools { padding: 0 10px 12px 10px; }
 		.tool { height: 40px; }
 	}
+	.summary { margin: 4px auto 10px; max-width: 34em; text-align: center; font-family: var(--font-scripture); font-style: italic; font-size: calc(var(--read-size, 19px) - 3px); line-height: 1.55; color: var(--text-muted); }
 </style>

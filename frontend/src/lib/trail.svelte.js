@@ -61,6 +61,11 @@ export function beforeNav(from, to, type) {
 	if (!from || !to || skip) return;
 	const a = from.url.pathname;
 	const b = to.url.pathname;
+	// starting fresh from the library, search, notes...: the old way back no longer applies
+	if (!isReading(a) && isReading(b) && type !== 'popstate') {
+		if (trail.stack.length) clearTrail();
+		return;
+	}
 	if (!isReading(a) || !isReading(b) || a === b) return;
 	if (type === 'popstate') {
 		// the browser's back button: if it goes where the trail points, use it up

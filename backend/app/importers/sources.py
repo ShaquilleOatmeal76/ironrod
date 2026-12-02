@@ -244,3 +244,100 @@ def refresh_extras(conn, report: Report = _noop) -> int:
         conn.execute("UPDATE docs SET extras = 1 WHERE extras = 0 AND source_uri NOT LIKE '/%'")
     report(len(todo), len(todo), f"{done} pages updated")
     return done
+
+
+# --- books, study helps, hymns -------------------------------------------------------------
+BOOK_KINDS = ("help", "hymns", "book")
+
+
+def kind_for(uri: str) -> str:
+    if re.match(r"^/scriptures/(gs|bd|tg)(/|$)", uri):
+        return "help"
+    if uri.startswith("/manual/hymns"):
+        return "hymns"
+    return "book"
+
+
+def uri_from(text: str) -> str | None:
+    """A Gospel Library link (or a bare /manual/... path) -> its content uri.
+    "https://www.churchofjesuschrist.org/study/manual/preach-my-gospel-2023/03-chapter-1?lang=eng"
+    -> "/manual/preach-my-gospel-2023" (the whole book, not one chapter)."""
+    text = (text or "").strip()
+    m = re.match(r"^(?:https?://(?:www\.)?churchofjesuschrist\.org)?(?:/study)?(/[a-z0-9][\w\-/]*)", text)
+    if not m:
+        return None
+    path = m.group(1).rstrip("/")
+    parts = path.strip("/").split("/")
+    if parts[0] == "scriptures" and len(parts) >= 2 and parts[1] in ("gs", "bd", "tg"):
+        return f"/scriptures/{parts[1]}"
+    if parts[0] in ("scriptures", "general-conference"):
+        return None   # scriptures are built in; conference has its own importer
+    if len(parts) < 2:
+        return None
+    if parts[0] in MAGAZINES and len(parts) >= 3:
+        return "/" + "/".join(parts[:3])   # one issue: /liahona/2026/12
+    return "/" + "/".join(parts[:2])
+
+
+MAGAZINES = {"liahona", "ensign", "friend", "for-the-strength-of-youth", "new-era", "magazines"}
+
+
+def book(conn, uri: str, report: Report = _noop) -> int:
+    """Import a whole book: every page its table of contents lists."""
+    toc = _church(uri)
+    if not toc:
+        raise fetch.FetchError(f"Couldn't find {uri} in the Gospel Library")
+    body = (toc.get("content") or {}).get("body") or ""
+    entries = parse.toc_links(body, uri)
+    if not entries:
+        raise fetch.FetchError("That page has no table of contents. Paste the link to the book itself.")
+    kind = kind_for(uri)
+    title = parse.book_title(body) or (toc.get("meta") or {}).get("title") or uri.rsplit("/", 1)[-1]
+    cid = _collection(conn, kind, uri.lstrip("/"), title, title.lower())
+    added = 0
+    for i, e in enumerate(entries):
+        report(i, len(entries), e["title"][:60])
+        if _exists(conn, e["uri"]):
+            continue
+        data = _church(e["uri"])
+        if not data:
+            continue
+        content = data.get("content") or {}
+        html = content.get("body") or ""
+        if kind == "help":
+            page = parse.study_help_page(html)
+        elif kind == "hymns":
+            page = parse.hymn_page(html)
+        else:
+            page = parse.church_page(html, content.get("footnotes"))
+        if not page["blocks"]:
+            continue
+        page["title"] = page.get("title") or e["title"]
+        if e.get("label") and kind == "book":
+            page["date_label"] = e["label"]          # "Chapter 3", "Lesson 1"
+        position = page.get("number") or (i + 1)
+        if kind == "hymns" and page.get("number"):
+            page["date_label"] = f"No. {page['number']}"
+        save_doc(conn, cid, e["uri"], f"{CHURCH}/study{e['uri']}?lang=eng", page, position)
+        added += 1
+    report(len(entries), len(entries), f"{added} new pages")
+    return added
+
+
+def chapter_summaries(conn, report: Report = _noop) -> int:
+    """The summary above every scripture chapter, for chapters that don't have one yet."""
+    todo = conn.execute(
+        "SELECT c.id, c.number, b.slug, v.slug FROM chapters c JOIN books b ON b.id = c.book_id"
+        " JOIN volumes v ON v.id = b.volume_id WHERE c.summary IS NULL ORDER BY c.id").fetchall()
+    done = 0
+    for i, (cid, number, book_slug, vol) in enumerate(todo):
+        report(i, len(todo), f"{book_slug} {number}")
+        data = _church(f"/scriptures/{vol}/{book_slug}/{number}")
+        if not data:
+            continue
+        summary = parse.chapter_summary((data.get("content") or {}).get("body") or "")
+        with conn:
+            conn.execute("UPDATE chapters SET summary = ? WHERE id = ?", (summary or "", cid))
+        done += 1
+    report(len(todo), len(todo), f"{done} chapters")
+    return done

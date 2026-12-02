@@ -50,7 +50,7 @@
 		'h:family': { header: 'FAMILY' },
 		plans: { href: '/plans', label: 'Today’s reading', keys: 'g p' },
 		scriptures: { label: 'Scriptures' },
-		library: { href: '/library', label: 'Talks & lessons', keys: 'g t' },
+		library: { href: '/library', label: 'Library', keys: 'g t' },
 		split: { href: '/split', label: 'Split view', keys: 'g v' },
 		notes: { href: '/notes', label: 'All notes', keys: 'g n' },
 		highlights: { href: '/highlights', label: 'Highlights', keys: 'g m' },

@@ -37,7 +37,7 @@ def _chapter_ref(row):
 def read_chapter(volume: str, book: str, chapter: int, conn=Depends(get_conn)):
     """One chapter's verses, plus the previous/next chapter for navigation."""
     row = conn.execute(
-        "SELECT c.id AS chapter_id, c.number, b.title, b.long_title, b.subtitle,"
+        "SELECT c.id AS chapter_id, c.number, c.summary, b.title, b.long_title, b.subtitle,"
         "       b.slug AS book, v.slug AS volume, v.title AS volume_title"
         " FROM chapters c JOIN books b ON b.id = c.book_id JOIN volumes v ON v.id = b.volume_id"
         " WHERE v.slug = ? AND b.slug = ? AND c.number = ?",
@@ -59,6 +59,6 @@ def read_chapter(volume: str, book: str, chapter: int, conn=Depends(get_conn)):
         "volume": row["volume"], "volume_title": row["volume_title"],
         "book": row["book"], "book_title": row["title"],
         "book_long_title": row["long_title"], "book_subtitle": row["subtitle"],
-        "chapter": row["number"], "verses": verses,
+        "chapter": row["number"], "summary": row["summary"] or None, "verses": verses,
         "prev": _chapter_ref(prev_row), "next": _chapter_ref(next_row),
     }

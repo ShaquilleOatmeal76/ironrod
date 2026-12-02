@@ -42,11 +42,31 @@
 	let month = $state(new Date().getMonth() >= 9 ? 10 : 4);
 	let cfmYear = $state(thisYear);
 	let urls = $state('');
+	let bookUrl = $state('');
+	const G = 'https://www.churchofjesuschrist.org/study';
+	const PRESETS = [
+		['Guide to the Scriptures', `${G}/scriptures/gs`, '~1,000 entries'],
+		['Bible Dictionary', `${G}/scriptures/bd`, '~1,300 entries'],
+		['Topical Guide', `${G}/scriptures/tg`, '~3,500 entries'],
+		['Hymns', `${G}/manual/hymns`, '341 hymns'],
+		['Preach My Gospel', `${G}/manual/preach-my-gospel-2023`, '~25 pages']
+	];
+	async function addSummaries() {
+		importError = '';
+		try {
+			await api.startImport({ kind: 'summaries' });
+			await refreshJobs();
+			poll ??= setInterval(refreshJobs, 1500);
+		} catch (err) {
+			importError = err.message;
+		}
+	}
 	let importError = $state('');
 	let poll;
 
 	let missingExtras = $state(0);
-	const checkExtras = () => api.libraryStatus().then((r) => (missingExtras = r.missing_extras), () => {});
+	let missingSummaries = $state(0);
+	const checkExtras = () => api.libraryStatus().then((r) => ((missingExtras = r.missing_extras), (missingSummaries = r.missing_summaries)), () => {});
 	checkExtras();
 	async function addExtras() {
 		importError = '';
@@ -79,6 +99,7 @@
 		const body =
 			kind === 'conference' ? { kind, year: Number(year), month: Number(month) }
 			: kind === 'cfm' ? { kind, year: Number(cfmYear) }
+			: kind === 'book' ? { kind, url: bookUrl }
 			: { kind, urls: urls.split(/\s+/).filter(Boolean) };
 		try {
 			await api.startImport(body);
@@ -94,6 +115,8 @@
 		if (j.kind === 'conference') return `${j.params.month === 4 ? 'April' : 'October'} ${j.params.year} conference`;
 		if (j.kind === 'cfm') return `Come Follow Me ${j.params.year}`;
 		if (j.kind === 'extras') return 'Footnotes & links for earlier imports';
+		if (j.kind === 'summaries') return 'Chapter summaries';
+		if (j.kind === 'book') return j.params.uri.split('/').filter(Boolean).join(' / ');
 		return `${j.params.urls.length} BYU ${j.params.urls.length === 1 ? 'speech' : 'speeches'}`;
 	}
 
@@ -101,7 +124,7 @@
 	const empty = $derived(lib.length > 0 && lib.every((g) => g.collections.length === 0));
 </script>
 
-<svelte:head><title>{coll ? coll.title : 'Talks & lessons'} · Iron Rod</title></svelte:head>
+<svelte:head><title>{coll ? coll.title : 'Library'} · Iron Rod</title></svelte:head>
 
 <div class="wrap">
 	{#if coll}
@@ -115,7 +138,7 @@
 			{#each shown as d (d.id)}
 				<li>
 					<a class="doc" href="/doc/{d.id}">
-						{#if d.kind === 'cfm'}<span class="mono date">{d.date_label}</span>{/if}
+						{#if d.kind === 'cfm' || d.kind === 'hymns' || (d.kind === 'book' && d.date_label)}<span class="mono date">{d.date_label}</span>{/if}
 						<span class="title">{d.title}</span>
 						<span class="meta">{d.kind === 'cfm' ? (d.reading ?? '') : [d.author, d.kind === 'byu' ? d.date_label : null].filter(Boolean).join(' · ')}</span>
 					</a>
@@ -123,7 +146,7 @@
 			{/each}
 		</ol>
 	{:else}
-		<h1>Talks & lessons</h1>
+		<h1>Library</h1>
 
 		{#if week}
 			<a class="week" href="/doc/{week.id}">
@@ -143,7 +166,7 @@
 						{#each g.collections as c (c.id)}
 							<a class="coll k-{g.kind}" href="/library?c={c.id}">
 								<span class="title">{c.title}</span>
-								<span class="mono meta">{c.docs} {g.kind === 'cfm' ? 'lessons' : g.kind === 'byu' ? 'speeches' : 'talks'}</span>
+								<span class="mono meta">{c.docs} {({ cfm: 'lessons', byu: 'speeches', help: 'entries', hymns: 'hymns', book: 'pages' })[g.kind] ?? 'talks'}</span>
 							</a>
 						{/each}
 					</div>
@@ -151,12 +174,18 @@
 			{/if}
 		{/each}
 		{#if empty}
-			<p class="intro">Nothing imported yet. Bring in a conference, this year's Come Follow Me, or BYU speeches below. Everything is saved on your own server.</p>
+			<p class="intro">Nothing imported yet. Bring in a conference, this year's Come Follow Me, study helps, hymns or Church books below. Everything is saved on your own server.</p>
 		{/if}
 
 		{#if isAdmin()}
 		<section class="import" aria-labelledby="imp">
 			<h2 id="imp" class="mono">IMPORT</h2>
+			{#if missingSummaries > 0}
+				<div class="upgrade">
+					<p><strong>Chapter summaries</strong>: the short italic summary at the top of each scripture chapter. Fetches {missingSummaries.toLocaleString()} chapters, one a second (about half an hour), in the background.</p>
+					<button class="go" onclick={addSummaries} disabled={jobs.some((j) => j.state === 'running' && j.kind === 'summaries')}>Add summaries</button>
+				</div>
+			{/if}
 			{#if missingExtras > 0}
 				<div class="upgrade">
 					<p><strong>{missingExtras} talks and lessons</strong> were imported before Iron Rod kept their footnotes and links. Add them so references open in place and lessons list their talks. Your highlights and notes stay as they are.</p>
@@ -164,7 +193,7 @@
 				</div>
 			{/if}
 			<div class="kinds" role="radiogroup" aria-label="What to import">
-				{#each [['conference', 'General Conference'], ['cfm', 'Come Follow Me'], ['byu', 'BYU Speeches']] as [k, label]}
+				{#each [['conference', 'General Conference'], ['cfm', 'Come Follow Me'], ['book', 'Books & study helps'], ['byu', 'BYU Speeches']] as [k, label]}
 					<button role="radio" aria-checked={kind === k} class:on={kind === k} onclick={() => (kind = k)}>{label}</button>
 				{/each}
 			</div>
@@ -180,6 +209,16 @@
 						<label>Year <select bind:value={cfmYear}>{#each years.filter((y) => y >= 2023).concat(thisYear + 1).sort((a, b) => b - a) as y}<option value={y}>{y}</option>{/each}</select></label>
 					</div>
 					<p class="note">Imports every weekly lesson with its dates and reading, so it can drive a Come Follow Me plan.</p>
+				{:else if kind === 'book'}
+					<div class="presets" role="group" aria-label="Pick one">
+						{#each PRESETS as [label, url, note]}
+							<button type="button" class:on={bookUrl === url} onclick={() => (bookUrl = url)}><span>{label}</span><span class="mono pn">{note}</span></button>
+						{/each}
+					</div>
+					<label class="full">…or paste any Gospel Library link (a book, manual or magazine issue)
+						<input bind:value={bookUrl} placeholder="https://www.churchofjesuschrist.org/study/manual/…" />
+					</label>
+					<p class="note">Open the book in Gospel Library on the web, copy the address, paste it here. Iron Rod imports every page in its table of contents, one a second, so big books take a while (the Topical Guide is about an hour). Scripture references inside become tappable.</p>
 				{:else}
 					<label class="full">Speech links (one per line)
 						<textarea bind:value={urls} rows="4" placeholder="https://speeches.byu.edu/talks/speaker-name/speech-title/"></textarea>
@@ -213,6 +252,10 @@
 </div>
 
 <style>
+	.presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; margin-bottom: 10px; }
+	.presets button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font-size: 14px; cursor: pointer; text-align: left; }
+	.presets button.on { border-color: var(--accent); background: var(--accent-dim); }
+	.pn { font-size: 11px; color: var(--text-faint); }
 	.upgrade { border: 1px solid var(--accent-line); background: var(--accent-dim); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 	.upgrade p { margin: 0; flex: 1 1 320px; font-size: 14px; color: var(--text-soft); }
 	.wrap { max-width: 880px; margin: 0 auto; padding: 36px 24px 80px; display: flex; flex-direction: column; gap: 18px; }
