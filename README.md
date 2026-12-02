@@ -183,7 +183,7 @@ A few ideas worth knowing:
 
 ## Importing talks and lessons
 
-Use **Talks & lessons → Import** in the app, or the command line:
+Use **Add content** in the app (account menu, admins only), or the command line:
 
 ```bash
 docker compose exec ironrod python -m scripts.import_content conference 2024 10

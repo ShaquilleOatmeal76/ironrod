@@ -1,314 +1,339 @@
 <script>
-	import { goto } from '$app/navigation';
+	// The Library: everything imported, laid out for reading.
+	//   - one search box that finds any talk, lesson, hymn or study-help entry by title
+	//   - this week's Come Follow Me, with how far you've got
+	//   - what you were reading lately (on this device)
+	//   - a shelf per kind: lessons, conference, study helps, hymns, books
+	// Importing lives on its own admin page now (/content).
 	import { page } from '$app/state';
-	import { onDestroy } from 'svelte';
-	import { api, refHref } from '#lib/api.js';
+	import { goto } from '$app/navigation';
+	import { tick } from 'svelte';
+	import { api } from '#lib/api.js';
 	import { reader } from '#lib/reader.svelte.js';
 	import { isAdmin } from '#lib/session.svelte.js';
-
-	let lib = $state(/** @type {any[]} */ ([]));
-	let week = $state(/** @type {any} */ (null));
-	let coll = $state(/** @type {any} */ (null));
-	let jobs = $state(/** @type {any[]} */ ([]));
-	let filter = $state('');
-	const cid = $derived(page.url.searchParams.get('c'));
-	const thisYear = new Date().getFullYear();
+	import { recentChapters } from '#lib/commands.svelte.js';
 
 	$effect(() => {
 		reader.current = null;
 		reader.verse = null;
 	});
 
-	async function loadLibrary() {
-		[lib, week] = await Promise.all([api.library(), api.cfmWeek().catch(() => null)]);
-	}
-	loadLibrary();
+	const KINDS = [
+		['cfm', 'Come Follow Me'],
+		['conference', 'Conference'],
+		['help', 'Study helps'],
+		['hymns', 'Hymns'],
+		['book', 'Books'],
+		['byu', 'BYU']
+	];
+	const COUNT = { cfm: 'lessons', conference: 'talks', help: 'entries', hymns: 'hymns', book: 'pages', byu: 'speeches' };
 
+	let lib = $state(/** @type {any[]} */ ([]));
+	let week = $state(/** @type {any} */ (null));
+	let plan = $state(/** @type {any} */ (null));
+	let loaded = $state(false);
+	Promise.all([api.library(), api.cfmWeek().catch(() => null)]).then(async ([l, w]) => {
+		lib = l;
+		week = w;
+		loaded = true;
+		if (w) plan = await api.lessonPlan(w.id).catch(() => null);
+	});
+
+	const shelf = $derived(page.url.searchParams.get('k') ?? '');
+	const cid = $derived(page.url.searchParams.get('c'));
+	const groups = $derived(lib.filter((g) => g.collections.length));
+	const present = $derived(KINDS.filter(([k]) => groups.some((g) => g.kind === k)));
+	const shownGroups = $derived(shelf ? groups.filter((g) => g.kind === shelf) : groups);
+	const empty = $derived(loaded && groups.length === 0);
+
+	// what you opened lately (this device): chapters, talks, lessons, hymns
+	const recent = $derived.by(() => {
+		page.url.pathname;
+		return recentChapters().slice(0, 6);
+	});
+
+	// --- search across the whole library -----------------------------------------
+	let q = $state('');
+	let found = $state(/** @type {any[]|null} */ (null));
+	let timer = 0;
+	$effect(() => {
+		const query = q.trim();
+		clearTimeout(timer);
+		if (!query) {
+			found = null;
+			return;
+		}
+		timer = setTimeout(async () => {
+			const r = await api.libraryFind(query).catch(() => []);
+			if (q.trim() === query) found = r;
+		}, 200);
+	});
+
+	// --- one collection (a conference, a manual, the hymnbook, ...) ----------------
+	let coll = $state(/** @type {any} */ (null));
+	let filter = $state('');
 	$effect(() => {
 		const id = cid;
 		coll = null;
-		if (id) api.collection(id).then((c) => (coll = c));
+		filter = '';
+		if (id)
+			api.collection(id).then(async (c) => {
+				coll = c;
+				// a lesson manual opens at this week
+				if (c.kind === 'cfm') {
+					await tick();
+					document.getElementById('this-week')?.scrollIntoView({ block: 'center' });
+				}
+			});
 	});
-
-	const shown = $derived(
-		coll && filter.trim()
-			? coll.docs.filter((d) => `${d.title} ${d.author ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase()))
-			: (coll?.docs ?? [])
-	);
-
-	// --- importing ---
-	let kind = $state('conference');
-	let year = $state(thisYear - (new Date().getMonth() < 4 ? 1 : 0));
-	let month = $state(new Date().getMonth() >= 9 ? 10 : 4);
-	let cfmYear = $state(thisYear);
-	let urls = $state('');
-	let bookUrl = $state('');
-	const G = 'https://www.churchofjesuschrist.org/study';
-	const PRESETS = [
-		['Guide to the Scriptures', `${G}/scriptures/gs`, '~1,000 entries'],
-		['Bible Dictionary', `${G}/scriptures/bd`, '~1,300 entries'],
-		['Topical Guide', `${G}/scriptures/tg`, '~3,500 entries'],
-		['Hymns', `${G}/manual/hymns`, '341 hymns'],
-		['Preach My Gospel', `${G}/manual/preach-my-gospel-2023`, '~25 pages']
-	];
-	async function addSummaries() {
-		importError = '';
-		try {
-			await api.startImport({ kind: 'summaries' });
-			await refreshJobs();
-			poll ??= setInterval(refreshJobs, 1500);
-		} catch (err) {
-			importError = err.message;
-		}
+	const today = new Date().toISOString().slice(0, 10);
+	const docs = $derived.by(() => {
+		if (!coll) return [];
+		const f = filter.trim().toLowerCase();
+		if (!f) return coll.docs;
+		return coll.docs.filter((d) => `${d.title} ${d.author ?? ''} ${d.date_label ?? ''} ${d.reading ?? ''}`.toLowerCase().includes(f));
+	});
+	// study helps: grouped A–Z with a letter bar
+	const letters = $derived(coll?.kind === 'help' ? [...new Set(docs.map((d) => initial(d.title)))] : []);
+	function initial(t) {
+		const c = (t ?? '').replace(/^[^A-Za-z0-9]+/, '').charAt(0).toUpperCase();
+		return /[A-Z]/.test(c) ? c : '#';
 	}
-	let importError = $state('');
-	let poll;
-
-	let missingExtras = $state(0);
-	let missingSummaries = $state(0);
-	const checkExtras = () => api.libraryStatus().then((r) => ((missingExtras = r.missing_extras), (missingSummaries = r.missing_summaries)), () => {});
-	checkExtras();
-	async function addExtras() {
-		importError = '';
-		try {
-			await api.startImport({ kind: 'extras' });
-			await refreshJobs();
-			poll ??= setInterval(refreshJobs, 1500);
-		} catch (err) {
-			importError = err.message;
-		}
+	function jump(letter) {
+		document.getElementById(`L-${letter}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 	}
+	const isThisWeek = (d) => d.week_start && d.week_start <= today && today <= d.week_end;
 
-	async function refreshJobs() {
-		jobs = await api.importJobs();
-		const running = jobs.some((j) => j.state === 'running');
-		if (!running && poll) {
-			clearInterval(poll);
-			poll = null;
-			loadLibrary();
-			checkExtras();
-			if (cid) coll = await api.collection(cid);
-		}
+	function setShelf(k) {
+		const u = new URL(page.url.href);
+		if (k) u.searchParams.set('k', k);
+		else u.searchParams.delete('k');
+		u.searchParams.delete('c');
+		goto(u.pathname + u.search, { replace: true, reset: false });
 	}
-	refreshJobs();
-	onDestroy(() => clearInterval(poll));
-
-	async function startImport(e) {
-		e.preventDefault();
-		importError = '';
-		const body =
-			kind === 'conference' ? { kind, year: Number(year), month: Number(month) }
-			: kind === 'cfm' ? { kind, year: Number(cfmYear) }
-			: kind === 'book' ? { kind, url: bookUrl }
-			: { kind, urls: urls.split(/\s+/).filter(Boolean) };
-		try {
-			await api.startImport(body);
-			if (kind === 'byu') urls = '';
-			await refreshJobs();
-			poll ??= setInterval(refreshJobs, 1500);
-		} catch (err) {
-			importError = err.message;
-		}
-	}
-
-	function jobLabel(j) {
-		if (j.kind === 'conference') return `${j.params.month === 4 ? 'April' : 'October'} ${j.params.year} conference`;
-		if (j.kind === 'cfm') return `Come Follow Me ${j.params.year}`;
-		if (j.kind === 'extras') return 'Footnotes & links for earlier imports';
-		if (j.kind === 'summaries') return 'Chapter summaries';
-		if (j.kind === 'book') return j.params.uri.split('/').filter(Boolean).join(' / ');
-		return `${j.params.urls.length} BYU ${j.params.urls.length === 1 ? 'speech' : 'speeches'}`;
-	}
-
-	const years = Array.from({ length: thisYear - 1970 }, (_, i) => thisYear - i);
-	const empty = $derived(lib.length > 0 && lib.every((g) => g.collections.length === 0));
+	const metaOf = (d) =>
+		d.kind === 'cfm' ? (d.reading ?? '') : [d.author, d.kind === 'byu' ? d.date_label : null].filter(Boolean).join(' · ');
+	const KIND_SHORT = { cfm: 'LESSON', conference: 'TALK', help: 'STUDY HELP', hymns: 'HYMN', book: 'BOOK', byu: 'SPEECH' };
 </script>
 
 <svelte:head><title>{coll ? coll.title : 'Library'} · Iron Rod</title></svelte:head>
 
 <div class="wrap">
-	{#if coll}
-		<a class="back mono" href="/library">← library</a>
-		<h1>{coll.title}</h1>
-		<label class="search">
-			<span class="sr-only">Filter</span><span class="mono prompt" aria-hidden="true">/</span>
-			<input bind:value={filter} placeholder="filter by title or speaker…" />
-		</label>
-		<ol class="docs">
-			{#each shown as d (d.id)}
-				<li>
-					<a class="doc" href="/doc/{d.id}">
-						{#if d.kind === 'cfm' || d.kind === 'hymns' || (d.kind === 'book' && d.date_label)}<span class="mono date">{d.date_label}</span>{/if}
-						<span class="title">{d.title}</span>
-						<span class="meta">{d.kind === 'cfm' ? (d.reading ?? '') : [d.author, d.kind === 'byu' ? d.date_label : null].filter(Boolean).join(' · ')}</span>
-					</a>
-				</li>
-			{/each}
-		</ol>
-	{:else}
-		<h1>Library</h1>
-
-		{#if week}
-			<a class="week" href="/doc/{week.id}">
-				<span class="mono k">THIS WEEK · COME FOLLOW ME · {week.date_label?.toUpperCase()}</span>
-				<span class="title">{week.title}</span>
-				{#if week.readings.length}
-					<span class="chips">{#each week.readings as r}<span class="chip mono">{r.label}</span>{/each}</span>
-				{/if}
-			</a>
+	{#if cid}
+		<!-- ───────────── one collection ───────────── -->
+		<a class="back mono" href={shelf ? `/library?k=${shelf}` : '/library'}>← library</a>
+		{#if coll}
+			<header class="chead">
+				<span class="mono kick">{(KINDS.find(([k]) => k === coll.kind)?.[1] ?? '').toUpperCase()}</span>
+				<h1>{coll.title}</h1>
+				<span class="mono count">{coll.docs.length} {COUNT[coll.kind] ?? 'pages'}</span>
+			</header>
+			<label class="search sticky">
+				<span class="sr-only">Filter</span><span class="mono prompt" aria-hidden="true">/</span>
+				<input bind:value={filter} placeholder={coll.kind === 'hymns' ? 'number or title…' : coll.kind === 'cfm' ? 'week, title or scripture…' : 'filter by title or speaker…'} />
+			</label>
+			{#if letters.length > 4 && !filter}
+				<nav class="az" aria-label="Jump to letter">
+					{#each letters as l}<button class="mono" onclick={() => jump(l)}>{l}</button>{/each}
+				</nav>
+			{/if}
+			<ol class="docs k-{coll.kind}">
+				{#each docs as d, i (d.id)}
+					{#if coll.kind === 'help' && !filter && (i === 0 || initial(docs[i - 1].title) !== initial(d.title))}
+						<li class="letter mono" id="L-{initial(d.title)}">{initial(d.title)}</li>
+					{/if}
+					<li id={coll.kind === 'cfm' && isThisWeek(d) ? 'this-week' : undefined}>
+						<a class="doc" class:now={coll.kind === 'cfm' && isThisWeek(d)} class:past={coll.kind === 'cfm' && d.week_end && d.week_end < today} href="/doc/{d.id}">
+							{#if coll.kind === 'hymns'}
+								<span class="num mono">{d.date_label?.replace('No. ', '') ?? ''}</span>
+							{/if}
+							<span class="body">
+								{#if coll.kind === 'cfm'}<span class="mono date">{d.date_label}{#if isThisWeek(d)} · THIS WEEK{/if}</span>{:else if coll.kind === 'book' && d.date_label}<span class="mono date">{d.date_label}</span>{/if}
+								<span class="title">{d.title}</span>
+								{#if metaOf(d)}<span class="meta">{metaOf(d)}</span>{/if}
+							</span>
+						</a>
+					</li>
+				{:else}
+					<li class="none mono">// nothing matches “{filter}”</li>
+				{/each}
+			</ol>
+		{:else}
+			<p class="mono dim">loading…</p>
 		{/if}
+	{:else}
+		<!-- ───────────── the library ───────────── -->
+		<header class="top">
+			<h1>Library</h1>
+			{#if isAdmin()}<a class="add mono" href="/content">+ add content</a>{/if}
+		</header>
 
-		{#each lib as g (g.kind)}
-			{#if g.collections.length}
-				<section>
-					<h2 class="mono">{g.title.toUpperCase()}</h2>
-					<div class="grid">
-						{#each g.collections as c (c.id)}
-							<a class="coll k-{g.kind}" href="/library?c={c.id}">
-								<span class="title">{c.title}</span>
-								<span class="mono meta">{c.docs} {({ cfm: 'lessons', byu: 'speeches', help: 'entries', hymns: 'hymns', book: 'pages' })[g.kind] ?? 'talks'}</span>
+		<label class="search big">
+			<span class="sr-only">Find in the library</span><span class="mono prompt" aria-hidden="true">/</span>
+			<input bind:value={q} placeholder="find a talk, lesson, hymn or topic…" autocomplete="off" />
+			{#if q}<button class="clear" aria-label="Clear" onclick={() => (q = '')}>×</button>{/if}
+		</label>
+
+		{#if found}
+			<section aria-label="Results">
+				<ol class="docs">
+					{#each found as d (d.id)}
+						<li>
+							<a class="doc" href="/doc/{d.id}">
+								<span class="body">
+									<span class="mono date">{KIND_SHORT[d.kind] ?? ''} · {d.collection}{d.kind === 'hymns' || d.kind === 'cfm' ? ` · ${d.date_label}` : ''}</span>
+									<span class="title">{d.title}</span>
+									{#if metaOf(d)}<span class="meta">{metaOf(d)}</span>{/if}
+								</span>
 							</a>
+						</li>
+					{:else}
+						<li class="none mono">// nothing titled “{q}”. For words inside talks and scriptures, use search (⌘K / the magnifying glass)</li>
+					{/each}
+				</ol>
+			</section>
+		{:else}
+			{#if present.length > 1}
+				<div class="shelves-nav" role="tablist" aria-label="Shelves">
+					<button role="tab" aria-selected={!shelf} class:on={!shelf} onclick={() => setShelf('')}>All</button>
+					{#each present as [k, label]}
+						<button role="tab" aria-selected={shelf === k} class:on={shelf === k} onclick={() => setShelf(k)}>{label}</button>
+					{/each}
+				</div>
+			{/if}
+
+			{#if week && (!shelf || shelf === 'cfm')}
+				<a class="week" href="/doc/{week.id}">
+					<span class="mono k">THIS WEEK · {week.date_label?.toUpperCase()}</span>
+					<span class="title">{week.title}</span>
+					{#if week.readings.length}
+						<span class="chips">{#each week.readings as r}<span class="chip mono">{r.label}</span>{/each}</span>
+					{/if}
+					{#if plan}
+						<span class="progress">
+							<span class="bar"><span style="width:{plan.items.length ? (100 * plan.done) / plan.items.length : 0}%"></span></span>
+							<span class="mono pn">{plan.done} of {plan.items.length} done · {plan.done ? 'continue' : 'start'} →</span>
+						</span>
+					{/if}
+				</a>
+			{/if}
+
+			{#if recent.length && !shelf}
+				<section>
+					<h2 class="mono">PICK UP WHERE YOU LEFT OFF</h2>
+					<div class="row-scroll">
+						{#each recent as r (r.href)}
+							<a class="mini" href={r.href}><span class="mono k">{r.href.startsWith('/doc/') ? 'PAGE' : 'SCRIPTURE'}</span><span class="title">{r.label}</span></a>
 						{/each}
 					</div>
 				</section>
 			{/if}
-		{/each}
-		{#if empty}
-			<p class="intro">Nothing imported yet. Bring in a conference, this year's Come Follow Me, study helps, hymns or Church books below. Everything is saved on your own server.</p>
-		{/if}
 
-		{#if isAdmin()}
-		<section class="import" aria-labelledby="imp">
-			<h2 id="imp" class="mono">IMPORT</h2>
-			{#if missingSummaries > 0}
-				<div class="upgrade">
-					<p><strong>Chapter summaries</strong>: the short italic summary at the top of each scripture chapter. Fetches {missingSummaries.toLocaleString()} chapters, one a second (about half an hour), in the background.</p>
-					<button class="go" onclick={addSummaries} disabled={jobs.some((j) => j.state === 'running' && j.kind === 'summaries')}>Add summaries</button>
-				</div>
-			{/if}
-			{#if missingExtras > 0}
-				<div class="upgrade">
-					<p><strong>{missingExtras} talks and lessons</strong> were imported before Iron Rod kept their footnotes and links. Add them so references open in place and lessons list their talks. Your highlights and notes stay as they are.</p>
-					<button class="go" onclick={addExtras} disabled={jobs.some((j) => j.state === 'running' && j.kind === 'extras')}>Add footnotes &amp; links</button>
-				</div>
-			{/if}
-			<div class="kinds" role="radiogroup" aria-label="What to import">
-				{#each [['conference', 'General Conference'], ['cfm', 'Come Follow Me'], ['book', 'Books & study helps'], ['byu', 'BYU Speeches']] as [k, label]}
-					<button role="radio" aria-checked={kind === k} class:on={kind === k} onclick={() => (kind = k)}>{label}</button>
-				{/each}
-			</div>
-			<form onsubmit={startImport}>
-				{#if kind === 'conference'}
-					<div class="row">
-						<label>Year <select bind:value={year}>{#each years as y}<option value={y}>{y}</option>{/each}</select></label>
-						<label>Session <select bind:value={month}><option value={4}>April</option><option value={10}>October</option></select></label>
-					</div>
-					<p class="note">About 35 talks. Takes a minute or two; it waits a second between requests to be polite.</p>
-				{:else if kind === 'cfm'}
-					<div class="row">
-						<label>Year <select bind:value={cfmYear}>{#each years.filter((y) => y >= 2023).concat(thisYear + 1).sort((a, b) => b - a) as y}<option value={y}>{y}</option>{/each}</select></label>
-					</div>
-					<p class="note">Imports every weekly lesson with its dates and reading, so it can drive a Come Follow Me plan.</p>
-				{:else if kind === 'book'}
-					<div class="presets" role="group" aria-label="Pick one">
-						{#each PRESETS as [label, url, note]}
-							<button type="button" class:on={bookUrl === url} onclick={() => (bookUrl = url)}><span>{label}</span><span class="mono pn">{note}</span></button>
+			{#each shownGroups as g (g.kind)}
+				<section>
+					<h2 class="mono">{g.title.toUpperCase()}</h2>
+					<div class="grid">
+						{#each g.collections as c (c.id)}
+							<a class="coll k-{g.kind}" href="/library?c={c.id}{shelf ? `&k=${shelf}` : ''}">
+								<span class="title">{c.title}</span>
+								<span class="mono meta">{c.docs} {COUNT[g.kind] ?? 'pages'}</span>
+							</a>
 						{/each}
 					</div>
-					<label class="full">…or paste any Gospel Library link (a book, manual or magazine issue)
-						<input bind:value={bookUrl} placeholder="https://www.churchofjesuschrist.org/study/manual/…" />
-					</label>
-					<p class="note">Open the book in Gospel Library on the web, copy the address, paste it here. Iron Rod imports every page in its table of contents, one a second, so big books take a while (the Topical Guide is about an hour). Scripture references inside become tappable.</p>
-				{:else}
-					<label class="full">Speech links (one per line)
-						<textarea bind:value={urls} rows="4" placeholder="https://speeches.byu.edu/talks/speaker-name/speech-title/"></textarea>
-					</label>
-				{/if}
-				{#if importError}<p class="err" role="alert">{importError}</p>{/if}
-				<button class="go" disabled={jobs.some((j) => j.state === 'running' && j.kind === kind)}>Import</button>
-			</form>
+				</section>
+			{/each}
 
-			{#if jobs.length}
-				<ul class="jobs">
-					{#each jobs as j (j.id)}
-						<li class="job s-{j.state}">
-							<div class="top"><span>{jobLabel(j)}</span><span class="mono st">{j.state === 'running' ? `${j.done}/${j.total || '…'}` : j.state === 'done' ? `✓ ${j.added} new` : 'failed'}</span></div>
-							{#if j.state === 'running'}
-								<div class="bar"><div style="width:{j.total ? (100 * j.done) / j.total : 4}%"></div></div>
-								<div class="mono msg">{j.message}</div>
-							{:else if j.error}
-								<div class="mono msg err">{j.error}</div>
-							{/if}
-						</li>
-					{/each}
-				</ul>
+			{#if empty}
+				<div class="emptybox">
+					<p>The library is empty so far.</p>
+					{#if isAdmin()}
+						<a class="go" href="/content">Add content</a>
+						<p class="dim">General Conference, Come Follow Me, study helps, hymns, Church books.</p>
+					{:else}
+						<p class="dim">Ask whoever runs Iron Rod to add conference talks, Come Follow Me and the rest.</p>
+					{/if}
+				</div>
 			{/if}
-			<p class="fine">Talks and lessons are © Intellectual Reserve, Inc. and BYU. Iron Rod keeps them on your server for personal study and never puts them in the code repo.</p>
-		</section>
-		{:else}
-			<p class="mono admin-hint">// only an admin can import more talks. ask them if something is missing</p>
 		{/if}
 	{/if}
 </div>
 
 <style>
-	.presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; margin-bottom: 10px; }
-	.presets button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font-size: 14px; cursor: pointer; text-align: left; }
-	.presets button.on { border-color: var(--accent); background: var(--accent-dim); }
-	.pn { font-size: 11px; color: var(--text-faint); }
-	.upgrade { border: 1px solid var(--accent-line); background: var(--accent-dim); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-	.upgrade p { margin: 0; flex: 1 1 320px; font-size: 14px; color: var(--text-soft); }
-	.wrap { max-width: 880px; margin: 0 auto; padding: 36px 24px 80px; display: flex; flex-direction: column; gap: 18px; }
+	.wrap { max-width: 900px; margin: 0 auto; padding: 32px 24px 80px; display: flex; flex-direction: column; gap: 18px; }
+	@media (max-width: 700px) { .wrap { padding: 20px 14px 60px; gap: 14px; } }
 	h1 { margin: 0; font-family: var(--font-scripture); font-weight: 600; font-size: 36px; }
-	h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: 0.12em; color: var(--text-faint); font-weight: 500; }
+	h2 { margin: 0 0 10px; font-size: 11px; letter-spacing: 0.14em; color: var(--text-faint); font-weight: 500; }
+	.dim { color: var(--text-faint); font-size: 13px; }
+	.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+	.add { font-size: 12px; text-decoration: none; border: 1px solid var(--accent-line); border-radius: 14px; padding: 5px 12px; color: var(--accent); }
+	.add:hover { background: var(--accent-dim); }
 	.back { font-size: 12px; text-decoration: none; }
-	.intro { color: var(--text-muted); margin: 0; }
-	.week { display: flex; flex-direction: column; gap: 6px; padding: 18px; border-radius: 10px; border: 1px solid var(--accent-line); background: var(--accent-dim); text-decoration: none; }
+
+	.search { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 14px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); }
+	.search.big { height: 50px; }
+	.search input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text); font: 16px var(--font-ui); }
+	.search:focus-within { border-color: var(--accent-line); }
+	.search.sticky { position: sticky; top: 0; z-index: 5; }
+	.prompt { color: var(--accent); }
+	.clear { border: 0; background: none; color: var(--text-faint); font-size: 22px; width: 36px; height: 36px; cursor: pointer; }
+
+	.shelves-nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: -4px 0; padding: 2px 0; }
+	.shelves-nav::-webkit-scrollbar { display: none; }
+	.shelves-nav button { flex: 0 0 auto; height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--border); background: none; color: var(--text-muted); font-size: 13px; cursor: pointer; }
+	.shelves-nav button.on { border-color: var(--accent-line); background: var(--accent-dim); color: var(--accent); }
+
+	.week { display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 12px; border: 1px solid var(--accent-line); background: var(--accent-dim); text-decoration: none; }
 	.week .k { font-size: 11px; letter-spacing: 0.1em; color: var(--accent); }
 	.week .title { font-family: var(--font-scripture); font-size: 22px; color: var(--text); }
 	.chips { display: flex; flex-wrap: wrap; gap: 6px; }
 	.chip { font-size: 12px; color: var(--hl-doctrine); border: 1px solid #2b3b66; border-radius: 4px; padding: 3px 8px; }
-	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
-	.coll { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); text-decoration: none; border-left: 3px solid var(--c, var(--border-strong)); }
+	.progress { display: flex; align-items: center; gap: 10px; }
+	.progress .bar { flex: 1; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+	.progress .bar span { display: block; height: 100%; background: var(--accent); }
+	.pn { font-size: 11px; color: var(--accent); white-space: nowrap; }
+
+	.row-scroll { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+	.mini { flex: 0 0 auto; max-width: 240px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); text-decoration: none; }
+	.mini .k { display: block; font-size: 10px; letter-spacing: 0.1em; color: var(--text-faint); margin-bottom: 3px; }
+	.mini:hover { background: var(--surface-hover); }
+	.mini .title { color: var(--text); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+	@media (max-width: 700px) { .grid { grid-template-columns: 1fr 1fr; gap: 8px; } }
+	.coll { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-height: 76px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); text-decoration: none; border-left: 3px solid var(--c, var(--border-strong)); }
 	.coll:hover { background: var(--surface-hover); }
+	.coll .title { color: var(--text); font-size: 15px; line-height: 1.3; }
+	.coll .meta { font-size: 11px; color: var(--text-faint); }
 	.k-conference { --c: var(--hl-question); }
 	.k-cfm { --c: var(--accent); }
 	.k-byu { --c: var(--hl-doctrine); }
-	.coll .title { color: var(--text); font-size: 15px; }
-	.coll .meta { font-size: 11px; color: var(--text-faint); }
-	.search { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); }
-	.search input { flex: 1; background: none; border: 0; outline: none; color: var(--text); font: 15px var(--font-ui); }
-	.prompt { color: var(--accent); }
+	.k-help { --c: var(--pal-sky, #6fc3f0); }
+	.k-hymns { --c: var(--pal-pink, #e56fb0); }
+	.k-book { --c: var(--pal-orange, #e8964a); }
+
+	.chead { display: flex; flex-direction: column; gap: 4px; }
+	.kick { font-size: 11px; letter-spacing: 0.14em; color: var(--accent); }
+	.count { font-size: 12px; color: var(--text-faint); }
+	.az { display: flex; flex-wrap: wrap; gap: 2px; }
+	.az button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: none; color: var(--text-muted); font-size: 12px; cursor: pointer; }
+	.az button:hover { background: var(--surface-hover); color: var(--accent); }
+
 	.docs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-	.doc { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); text-decoration: none; }
+	.doc { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); text-decoration: none; }
 	.doc:hover { background: var(--surface-hover); border-color: var(--border-strong); }
-	.doc .date { font-size: 11px; color: var(--accent); }
+	.doc .body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+	.doc .date { font-size: 11px; color: var(--accent); letter-spacing: 0.04em; }
 	.doc .title { color: var(--text); font-family: var(--font-scripture); font-size: 17px; }
 	.doc .meta { color: var(--text-faint); font-size: 13px; }
-	.import { border-top: 1px solid var(--border); padding-top: 22px; display: flex; flex-direction: column; gap: 12px; }
-	.kinds { display: flex; flex-wrap: wrap; gap: 6px; }
-	.kinds button { height: 36px; padding: 0 12px; border-radius: var(--radius); border: 1px solid var(--border); background: none; color: var(--text-muted); font-size: 13px; cursor: pointer; }
-	.kinds button.on { border-color: var(--accent-line); background: var(--accent-dim); color: var(--accent); }
-	form { display: flex; flex-direction: column; gap: 10px; }
-	.row { display: flex; flex-wrap: wrap; gap: 12px; }
-	label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-faint); font-family: var(--font-mono); }
-	label.full { width: 100%; }
-	select, textarea { background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--text); font: 14px var(--font-ui); padding: 8px 10px; min-width: 140px; }
-	select { height: 40px; }
-	textarea { font-family: var(--font-mono); font-size: 13px; resize: vertical; }
-	.note { margin: 0; font-size: 13px; color: var(--text-faint); }
-	.go { align-self: flex-start; height: 40px; padding: 0 18px; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--accent-ink); font-weight: 600; cursor: pointer; }
-	.go:disabled { opacity: 0.4; cursor: default; }
-	.err { color: var(--hl-promise); margin: 0; font-size: 13px; }
-	.jobs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-	.job { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 14px; }
-	.job .top { display: flex; justify-content: space-between; gap: 12px; }
-	.st { font-size: 12px; color: var(--text-faint); }
-	.s-done .st { color: var(--accent); }
-	.s-error .st { color: var(--hl-promise); }
-	.bar { height: 4px; background: var(--border); border-radius: 2px; margin: 8px 0 6px; overflow: hidden; }
-	.bar div { height: 100%; background: var(--accent); transition: width 0.3s; }
-	.msg { font-size: 11px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.fine { font-size: 12px; color: var(--text-faint); margin: 4px 0 0; }
-	.admin-hint { font-size: 12px; color: var(--text-faint); border-top: 1px solid var(--border); padding-top: 18px; }
+	.doc .num { flex: 0 0 38px; text-align: right; font-size: 15px; color: var(--text-faint); }
+	.doc.now { border-color: var(--accent-line); background: var(--accent-dim); }
+	.doc.past .title { color: var(--text-muted); }
+	.k-help .doc { padding: 9px 14px; }
+	.k-help .doc .title { font-size: 16px; }
+	.letter { font-size: 12px; color: var(--accent); padding: 12px 4px 2px; scroll-margin-top: 60px; }
+	.none { font-size: 12px; color: var(--text-faint); padding: 10px 4px; }
+
+	.emptybox { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 22px; border: 1px dashed var(--border-strong); border-radius: 12px; }
+	.emptybox p { margin: 0; color: var(--text-soft); }
+	.go { height: 40px; padding: 0 18px; display: inline-flex; align-items: center; border-radius: var(--radius); background: var(--accent); color: var(--accent-ink); font-weight: 600; text-decoration: none; }
 </style>

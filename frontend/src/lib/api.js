@@ -182,6 +182,7 @@ export const api = {
 	startImport: (body) => request(fetch, '/import', { method: 'POST', body }),
 	importJobs: () => get(fetch, '/import/jobs'),
 	libraryStatus: () => get(fetch, '/library/status'),
+	libraryFind: (q) => get(fetch, `/library/find?${qs({ q })}`),
 	passage: (start, end = null) => get(fetch, `/passage?start=${start}${end && end !== start ? `&end=${end}` : ''}`),
 	lessonPlan: (docId) => get(fetch, `/lessons/${docId}`),
 	lessonDone: (docId, item, done = true) => request(fetch, `/lessons/${docId}/done`, { method: 'PUT', body: { item, done } }),

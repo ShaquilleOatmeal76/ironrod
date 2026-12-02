@@ -150,3 +150,13 @@ def test_upgrade_keeps_existing_talks(tmp_path, monkeypatch):
     with conn:
         conn.execute("INSERT INTO collections (kind, slug, title, sort_key) VALUES ('hymns', 'h', 'Hymns', 'h')")
     conn.close()
+
+
+def test_find_in_library(books):
+    got = lambda q: [d["title"] for d in books.get("/api/library/find", params={"q": q}).json()]
+    assert got("faith")[0] == "Faith"                      # exact title first
+    assert got("97") == ["Lead, Kindly Light"]            # hymn by number
+    assert got("lead kindly") == ["Lead, Kindly Light"]   # every word must match
+    assert "Fulfill Your Missionary Purpose" in got("missionary")
+    assert got("zzzz") == []
+    assert books.get("/api/library/find", params={"q": ""}).status_code == 422

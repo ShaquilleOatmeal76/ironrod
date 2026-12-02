@@ -50,6 +50,7 @@
 			{ id: 'go-account', title: 'My account', hint: 'password name', group: 'go', run: () => goto('/account') },
 			{ id: 'sign-out', title: 'Sign out', group: 'help', run: signOut },
 			{ id: 'go-security', title: 'Security log (admin)', hint: 'failed logins audit sign-ins', group: 'go', run: () => goto('/security'), when: () => session.me?.role === 'admin' },
+			{ id: 'go-content', title: 'Add content (admin)', hint: 'import conference come follow me hymns study helps books', group: 'go', run: () => goto('/content'), when: () => session.me?.role === 'admin' },
 			{ id: 'go-backups', title: 'Backups (admin)', hint: 'backup restore download database', group: 'go', run: () => goto('/backups'), when: () => session.me?.role === 'admin' },
 			{ id: 'guide', title: 'How to use Iron Rod (guide)', hint: 'help tutorial manual learn shortcuts', group: 'help', keys: 'g h', run: () => goto('/guide') },
 			{ id: 'go-notes', title: 'Go to all notes', group: 'go', keys: 'g n', run: () => goto('/notes') },
@@ -171,7 +172,8 @@
 						<a role="menuitem" href="/journal" onclick={() => (menuOpen = false)}>Journal <span class="mono">g j</span></a>
 						<a role="menuitem" href="/family" onclick={() => (menuOpen = false)}>Family & groups</a>
 						<a role="menuitem" href="/account" onclick={() => (menuOpen = false)}>Account</a>
-						{#if session.me.role === 'admin'}<a role="menuitem" href="/security" onclick={() => (menuOpen = false)}>Security log</a>
+						{#if session.me.role === 'admin'}<a role="menuitem" href="/content" onclick={() => (menuOpen = false)}>Add content</a>
+							<a role="menuitem" href="/security" onclick={() => (menuOpen = false)}>Security log</a>
 							<a role="menuitem" href="/backups" onclick={() => (menuOpen = false)}>Backups</a>{/if}
 						<a role="menuitem" href="/guide" onclick={() => (menuOpen = false)}>Guide &amp; help <span class="mono">g h</span></a>
 						{#if !install.installed}<button role="menuitem" onclick={() => { menuOpen = false; openInstall(); }}>Install app</button>{/if}

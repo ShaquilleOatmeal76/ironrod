@@ -85,6 +85,24 @@ def library(conn=Depends(get_conn)):
     return list(groups.values())
 
 
+@router.get("/library/find")
+def library_find(q: str = Query(..., min_length=1, max_length=100), limit: int = Query(40, ge=1, le=100),
+                 conn=Depends(get_conn)):
+    """Pages whose title or speaker matches: "faith", "bednar", "97", "lead kindly".
+    Hymn numbers match exactly; conference first, then lessons, study helps, hymns, books."""
+    words = [w for w in q.lower().split() if w]
+    where, args = [], []
+    for w in words:
+        where.append("(lower(d.title) LIKE ? OR lower(coalesce(d.author, '')) LIKE ? OR lower(coalesce(d.date_label, '')) = ?)")
+        args += [f"%{w}%", f"%{w}%", f"no. {w}"]
+    rank = ("CASE c.kind WHEN 'cfm' THEN 0 WHEN 'conference' THEN 1 WHEN 'help' THEN 2 WHEN 'hymns' THEN 3"
+            " WHEN 'book' THEN 4 ELSE 5 END")
+    rows = conn.execute(f"{DOC_SELECT} WHERE {' AND '.join(where)}"
+                        f" ORDER BY lower(d.title) = ? DESC, {rank}, d.published DESC, d.title LIMIT ?",
+                        (*args, q.lower().strip(), limit)).fetchall()
+    return [doc_summary(r) for r in rows]
+
+
 @router.get("/library/status")
 def library_status(conn=Depends(get_conn)):
     """How many pages were imported before links and footnotes were kept."""

@@ -26,6 +26,7 @@
 		{ href: '/guide', label: 'Guide & help', icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7 M12 17h.01' }
 	];
 	const ADMIN = [
+		{ href: '/content', label: 'Add content', icon: 'M12 5v14 M5 12h14 M4 4h16v16H4z' },
 		{ href: '/security', label: 'Security log', icon: 'M12 3l8 3v6c0 4.5-3.4 8.4-8 9-4.6-.6-8-4.5-8-9V6z M9 12l2 2 4-4' },
 		{ href: '/backups', label: 'Backups', icon: 'M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' }
 	];

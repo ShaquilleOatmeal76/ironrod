@@ -157,7 +157,7 @@
 			{/each}
 		{:else if tab === 'cited'}
 			{#if citedCount === 0}
-				<p class="muted">Nothing in your library points here yet. Importing study helps (Library → Import → Books &amp; study helps) fills this in for most verses.</p>
+				<p class="muted">Nothing in your library points here yet. Importing study helps (Add content → Books &amp; study helps, in the account menu) fills this in for most verses.</p>
 			{/if}
 			{#each details.cited_by as c (c.doc_id)}
 				<a class="cite" href="/doc/{c.doc_id}#p{c.para}">

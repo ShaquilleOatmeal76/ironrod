@@ -333,6 +333,7 @@
 		<section id="talks">
 			<h2><span class="num mono">06</span>Talks &amp; split view</h2>
 			<p>The <a href="/library">Library</a> has General Conference talks, Come Follow Me lessons, study helps (Guide to the Scriptures, Bible Dictionary, Topical Guide), hymns, Church books like <cite>Preach My Gospel</cite>, and BYU speeches. You can highlight and note their paragraphs just like verses.</p>
+			<p>The box at the top finds anything by title or speaker ("bednar", "faith", or a hymn number). Below it: this week's lesson with your progress, what you read last, and a shelf for each kind. Tap a shelf chip to see just that kind. A lesson manual opens at the current week, hymns show their numbers, and study helps have an A–Z bar.</p>
 			<h3>Reading references without losing your place</h3>
 			<ul>
 				<li><strong>Tap a blue reference</strong> in a talk, lesson, hymn or study help (or a footnote chip under a paragraph). The verses slide up over the page; highlight or note them right there, then close it and you're exactly where you were. <strong>Open chapter</strong> goes there for real.</li>
@@ -509,7 +510,7 @@
 					<li><strong>Lost phone (two-step):</strong> Family → <strong>manage</strong> → Turn off 2-step. People with two-step on show a <span class="mono">2-step</span> tag.</li>
 					<li><strong>Security log:</strong> your initials → <strong>Security log</strong> shows every sign-in, failed attempt, and account change, with where it came from (🌐 internet, 🔒 tailnet, 🏠 home). A few failures from family is normal typing. Lots from one unknown address is someone guessing.</li>
 					<li><strong>Backups:</strong> your initials → <strong>Backups</strong>. Iron Rod copies the whole database every night and keeps two weeks. <strong>Back up now</strong> before anything risky. Those copies live on the server's own disk, so pull them to another machine too (<span class="mono">docs/BACKUPS.md</span> has the script and the restore steps).</li>
-					<li><strong>Import talks, books and study helps:</strong> <a href="/library">Library</a> → Import, at the bottom. For any book, paste its Gospel Library link. Only admins can import; everyone can read what's there.</li>
+					<li><strong>Import talks, books and study helps:</strong> <a href="/content">Add content</a> (account menu, or More on a phone). For any book, paste its Gospel Library link. Only admins can import; everyone can read what's there.</li>
 					<li><strong>Sending invites to people outside the house:</strong> they need a way to reach the server (Tailscale for now). Make the link from the same address they'll use.</li>
 				</ul>
 			</section>
