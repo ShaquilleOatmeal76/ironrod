@@ -356,7 +356,8 @@ def people(conn=Depends(get_conn), _=Depends(current_session)):
                     "two_factor": bool(u["totp_enabled"])}
                    for u in conn.execute("SELECT id, role, active, totp_enabled FROM users WHERE household_id = ? AND password_hash IS NOT NULL"
                                          " ORDER BY role = 'admin' DESC, display_name", (h["id"],))]
-        out.append({"id": h["id"], "name": h["name"], "members": members})
+        out.append({"id": h["id"], "name": h["name"], "members": members,
+                    "empty": not conn.execute("SELECT 1 FROM users WHERE household_id = ?", (h["id"],)).fetchone()})
     return out
 
 
@@ -364,20 +365,52 @@ class HouseholdIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
 
 
+def _household_name_taken(conn, name: str, except_id: int | None = None) -> bool:
+    return conn.execute("SELECT 1 FROM households WHERE lower(name) = lower(?) AND id IS NOT ?",
+                        (name, except_id)).fetchone() is not None
+
+
 @router.post("/households", status_code=201)
-def create_household(body: HouseholdIn, conn=Depends(get_conn), _=Depends(require_admin)):
+def create_household(body: HouseholdIn, request: Request, conn=Depends(get_conn), admin=Depends(require_admin)):
+    name = body.name.strip()
+    if _household_name_taken(conn, name):
+        raise HTTPException(409, "There's already a household with that name")
     with conn:
-        cur = conn.execute("INSERT INTO households (name) VALUES (?)", (body.name.strip(),))
-    return {"id": cur.lastrowid, "name": body.name.strip()}
+        cur = conn.execute("INSERT INTO households (name) VALUES (?)", (name,))
+    audit.record(conn, request, "household_created", actor_id=admin["user_id"], username=admin["username"],
+                 household_id=cur.lastrowid, name=name)
+    return {"id": cur.lastrowid, "name": name}
 
 
 @router.patch("/households/{hid}")
-def rename_household(hid: int, body: HouseholdIn, conn=Depends(get_conn), _=Depends(require_admin)):
+def rename_household(hid: int, body: HouseholdIn, request: Request, conn=Depends(get_conn),
+                     admin=Depends(require_admin)):
+    name = body.name.strip()
+    if _household_name_taken(conn, name, hid):
+        raise HTTPException(409, "There's already a household with that name")
     with conn:
-        n = conn.execute("UPDATE households SET name = ? WHERE id = ?", (body.name.strip(), hid)).rowcount
+        n = conn.execute("UPDATE households SET name = ? WHERE id = ?", (name, hid)).rowcount
     if not n:
         raise HTTPException(404, "Household not found")
-    return {"id": hid, "name": body.name.strip()}
+    audit.record(conn, request, "household_renamed", actor_id=admin["user_id"], username=admin["username"],
+                 household_id=hid, name=name)
+    return {"id": hid, "name": name}
+
+
+@router.delete("/households/{hid}", status_code=204)
+def delete_household(hid: int, request: Request, conn=Depends(get_conn), admin=Depends(require_admin)):
+    """Only an empty household can go: move everyone out first, so nobody's
+    notes or sign-in are ever lost by accident."""
+    h = conn.execute("SELECT name FROM households WHERE id = ?", (hid,)).fetchone()
+    if not h:
+        raise HTTPException(404, "Household not found")
+    if conn.execute("SELECT 1 FROM users WHERE household_id = ?", (hid,)).fetchone():
+        raise HTTPException(409, "Move everyone out of this household first (deactivated people count too)")
+    with conn:
+        conn.execute("DELETE FROM invites WHERE household_id = ?", (hid,))   # unused links for it stop working
+        conn.execute("DELETE FROM households WHERE id = ?", (hid,))
+    audit.record(conn, request, "household_deleted", actor_id=admin["user_id"], username=admin["username"],
+                 household_id=hid, name=h["name"])
 
 
 # --- invites -------------------------------------------------------------------------
@@ -468,6 +501,15 @@ def admin_update_user(uid: int, body: AdminUserPatch, request: Request, conn=Dep
                       admin=Depends(require_admin)):
     if uid == admin["user_id"] and (body.role == "member" or body.active is False):
         raise HTTPException(422, "You can't remove your own admin access")
+    before = conn.execute("SELECT u.username, h.name AS household FROM users u LEFT JOIN households h"
+                          " ON h.id = u.household_id WHERE u.id = ?", (uid,)).fetchone()
+    if not before:
+        raise HTTPException(404, "Person not found")
+    target = None
+    if body.household_id:
+        target = conn.execute("SELECT name FROM households WHERE id = ?", (body.household_id,)).fetchone()
+        if not target:
+            raise HTTPException(404, "Household not found")
     with conn:
         if body.role:
             conn.execute("UPDATE users SET role = ? WHERE id = ?", (body.role, uid))
@@ -477,8 +519,12 @@ def admin_update_user(uid: int, body: AdminUserPatch, request: Request, conn=Dep
                 conn.execute("DELETE FROM sessions WHERE user_id = ?", (uid,))
         if body.household_id:
             conn.execute("UPDATE users SET household_id = ? WHERE id = ?", (body.household_id, uid))
-    audit.record(conn, request, "admin_update_user", user_id=uid, actor_id=admin["user_id"],
-                 **{k: v for k, v in body.model_dump().items() if v is not None})
+    detail = {k: v for k, v in body.model_dump().items() if v is not None}
+    if body.household_id:
+        detail["moved_from"] = before["household"]
+        detail["moved_to"] = target["name"]
+    audit.record(conn, request, "admin_update_user", user_id=uid, username=before["username"],
+                 actor_id=admin["user_id"], **detail)
     return {"ok": True}
 
 

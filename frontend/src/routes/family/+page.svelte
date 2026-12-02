@@ -78,11 +78,53 @@
 	// ---- households (admin) ----
 	let renaming = $state(/** @type {number|null} */ (null));
 	let renameTo = $state('');
+	// problems with households/people show inside the People box, where you're looking
+	let peopleErr = $state('');
+	let peopleMsg = $state('');
+	async function attempt(fn, done = '') {
+		peopleErr = peopleMsg = '';
+		try {
+			await fn();
+			peopleMsg = done;
+			await load();
+			await refreshMe();
+			return true;
+		} catch (e) {
+			peopleErr = e.message;
+			return false;
+		}
+	}
 	async function rename(h) {
-		await api.renameHousehold(h.id, renameTo.trim());
-		renaming = null;
-		await load();
-		await refreshMe();
+		if (await attempt(() => api.renameHousehold(h.id, renameTo.trim()))) renaming = null;
+	}
+	let adding = $state(false);
+	let newName = $state('');
+	async function addHousehold(e) {
+		e.preventDefault();
+		const name = newName.trim();
+		if (await attempt(() => api.createHousehold(name), `Made “${name}”. Move people into it, or send an invite for it below.`)) {
+			adding = false;
+			newName = '';
+		}
+	}
+	async function removeHousehold(h) {
+		if (!confirm(`Delete the empty household “${h.name}”? Any unused invite links for it stop working.`)) return;
+		await attempt(() => api.deleteHousehold(h.id), `Deleted “${h.name}”.`);
+	}
+	async function move(m, from, select) {
+		const to = households.find((o) => o.id === Number(select.value));
+		if (!to || to.id === from.id) return;
+		const who = m.id === session.me?.id ? 'yourself' : m.name;
+		const ok = confirm(
+			`Move ${who} from “${from.name}” to “${to.name}”?\n\n` +
+				`• Notes shared with “household” will be seen by ${to.name} instead of ${from.name}, both ways.\n` +
+				`• Notes shared with everyone or with groups don't change. Journals are never shared.`
+		);
+		if (!ok) {
+			select.value = String(from.id);
+			return;
+		}
+		if (!(await attempt(() => api.adminUpdateUser(m.id, { household_id: to.id }), `Moved ${m.name} to ${to.name}.`))) select.value = String(from.id);
 	}
 
 	// ---- people (admin) ----
@@ -164,8 +206,24 @@
 	{/if}
 
 	<section class="panel">
-		<h2>People</h2>
-		<p class="help">Notes set to your household are visible to everyone in it. Your journal is never shared.</p>
+		<div class="hh-top">
+			<h2 style="margin:0">People</h2>
+			<span class="grow"></span>
+			{#if isAdmin() && !adding}<button class="btn ghost sm" onclick={() => { adding = true; peopleMsg = peopleErr = ''; }}>+ New household</button>{/if}
+		</div>
+		<p class="help">Notes set to your household are visible to everyone in it. Your journal is never shared.{#if isAdmin()}{" "}As admin you can add households and move people between them under <strong>manage</strong>.{/if}</p>
+		{#if adding}
+			<form class="row newhh" onsubmit={addHousehold}>
+				<label class="field">New household name
+					<!-- svelte-ignore a11y_autofocus -->
+					<input bind:value={newName} placeholder="e.g. Mom & Dad" maxlength="60" required autofocus />
+				</label>
+				<button class="btn" type="submit" disabled={!newName.trim()}>Create</button>
+				<button class="btn ghost" type="button" onclick={() => { adding = false; newName = ''; }}>Cancel</button>
+			</form>
+		{/if}
+		{#if peopleErr}<p class="err" role="alert">{peopleErr}</p>{/if}
+		{#if peopleMsg}<p class="ok" role="status">{peopleMsg}</p>{/if}
 		{#each households as h (h.id)}
 			<div class="hh">
 				<div class="hh-top">
@@ -177,10 +235,13 @@
 						<span class="hh-name">{h.name}</span>
 						{#if h.id === session.me?.household_id}<span class="badge mono">yours</span>{/if}
 						<span class="grow"></span>
-						{#if isAdmin()}<button class="link mono" onclick={() => { renaming = h.id; renameTo = h.name; }}>rename</button>{/if}
+						{#if isAdmin()}
+							<button class="link mono" onclick={() => { renaming = h.id; renameTo = h.name; }}>rename</button>
+							{#if h.empty}<button class="link mono danger" onclick={() => removeHousehold(h)}>delete</button>{/if}
+						{/if}
 					{/if}
 				</div>
-				{#if !h.members.length}<p class="help mono">// no one yet. send an invite for this household</p>{/if}
+				{#if !h.members.length}<p class="help mono">// no one yet. move someone in, or send an invite for this household</p>{/if}
 				<ul class="members">
 					{#each h.members as m (m.id)}
 						<li class:inactive={!m.active}>
@@ -191,19 +252,21 @@
 							{#if m.two_factor}<span class="badge mono" title="Two-step sign-in is on">2-step</span>{/if}
 							{#if !m.active}<span class="badge off mono">deactivated</span>{/if}
 							<span class="grow"></span>
-							{#if isAdmin() && m.id !== session.me?.id}
+							{#if isAdmin()}
 								<details class="actions">
 									<summary class="link mono">manage</summary>
 									<div class="menu">
-										<label class="field">Household
-											<select value={h.id} onchange={(e) => adminSet(m, { household_id: Number(e.currentTarget.value) })}>
+										<label class="field">Move to household
+											<select value={h.id} onchange={(e) => move(m, h, e.currentTarget)}>
 												{#each households as o (o.id)}<option value={o.id}>{o.name}</option>{/each}
 											</select>
 										</label>
+										{#if m.id !== session.me?.id}
 										<button class="btn ghost sm" onclick={() => adminSet(m, { role: m.role === 'admin' ? 'member' : 'admin' })}>{m.role === 'admin' ? 'Remove admin' : 'Make admin'}</button>
 										<button class="btn ghost sm" onclick={() => resetPw(m)}>Reset password</button>
 										{#if m.two_factor}<button class="btn ghost sm" onclick={() => reset2fa(m)}>Turn off 2-step (lost phone)</button>{/if}
 										<button class="btn danger sm" onclick={() => adminSet(m, { active: !m.active })}>{m.active ? 'Deactivate' : 'Reactivate'}</button>
+										{/if}
 									</div>
 								</details>
 							{/if}
@@ -334,6 +397,7 @@
 		box-shadow: 0 12px 32px #0008;
 	}
 	.invite { margin-top: 14px; }
+	.newhh { margin: 4px 0 10px; align-items: flex-end; }
 	.invites { width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 12px; }
 	.invites th { text-align: left; color: var(--text-faint); font-weight: 500; padding: 4px 6px; border-bottom: 1px solid var(--border); }
 	.invites td { padding: 6px; color: var(--text-muted); border-bottom: 1px solid var(--border); }

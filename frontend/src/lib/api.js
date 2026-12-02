@@ -100,6 +100,7 @@ export const api = {
 	people: () => get(fetch, '/people'),
 	createHousehold: (name) => request(fetch, '/households', { method: 'POST', body: { name } }),
 	renameHousehold: (id, name) => request(fetch, `/households/${id}`, { method: 'PATCH', body: { name } }),
+	deleteHousehold: (id) => request(fetch, `/households/${id}`, { method: 'DELETE' }),
 	invites: () => get(fetch, '/invites'),
 	createInvite: (household_id, max_uses = 5, note = null) => request(fetch, '/invites', { method: 'POST', body: { household_id, max_uses, note } }),
 	revokeInvite: (id) => request(fetch, `/invites/${id}`, { method: 'DELETE' }),

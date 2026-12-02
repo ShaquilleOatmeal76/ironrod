@@ -20,7 +20,10 @@ const NAMES = {
 	admin_reset_2fa: 'Admin turned off two-step',
 	backup: 'Backup made',
 	backup_download: 'Backup downloaded',
-	export: 'Notes downloaded'
+	export: 'Notes downloaded',
+	household_created: 'Household made',
+	household_renamed: 'Household renamed',
+	household_deleted: 'Household deleted'
 };
 
 export const eventName = (e) => NAMES[e] ?? e.replaceAll('_', ' ');
@@ -37,8 +40,8 @@ export function eventDetail(ev) {
 	if (d.role) bits.push(`role → ${d.role}`);
 	if (d.active === false) bits.push('deactivated');
 	if (d.active === true) bits.push('reactivated');
-	if (d.household_id && ev.event === 'admin_update_user') bits.push('moved household');
 	if (d.all_others) bits.push(`${d.count} other device${d.count === 1 ? '' : 's'}`);
+	if (d.moved_to) bits.push(`moved ${d.moved_from ?? '?'} → ${d.moved_to}`);
 	if (d.name) bits.push(d.name);
 	if (d.error) bits.push(d.error);
 	if (ev.event === 'export') bits.push(`${d.notes} notes, ${d.highlights} highlights${d.journal ? ', journal' : ''}`);

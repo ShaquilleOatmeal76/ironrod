@@ -34,6 +34,21 @@ read time, so if you make a note private later, it disappears from everyone's
 feed right away. Tests in `backend/tests/test_accounts.py` check that private
 notes never show up through any of those paths.
 
+## Managing households (admins)
+
+**Family → People** shows every household and who's in it.
+
+- **+ New household** makes an empty one (names must be unique).
+- **manage → Move to household** moves a person, you included. They stay
+  signed in. From then on, notes shared with "household" are seen by their
+  new household instead of the old one, in both directions. Notes shared with
+  everyone or with groups, and journals, don't change.
+- **delete** appears only on an empty household. Move people out first
+  (deactivated accounts count), so nobody is ever deleted by accident. Unused
+  invite links for that household stop working.
+
+Every create, rename, move and delete is in the security log.
+
 ## Inviting someone
 
 1. **Family → Invite someone**: pick (or create) their household and press

@@ -319,3 +319,53 @@ def test_personal_prefs(family):
     assert r["prefs"]["sidebar"]["hidden"] == ["graph"]
     me = k.get("/api/me").json()["prefs"]
     assert me["reading"]["size"] == 22 and me["sidebar"]["volumes"] == ["bofm", "ot"]
+
+
+def test_admin_households_create_move_delete(client):
+    from fastapi.testclient import TestClient
+    PW = "correct horse battery"
+    me = client.get("/api/me").json()
+    home = me["household_id"]
+    # create, with duplicate names refused
+    h = client.post("/api/households", json={"name": "Hh Test Family"})
+    assert h.status_code == 201
+    hid = h.json()["id"]
+    assert client.post("/api/households", json={"name": "hh test family"}).status_code == 409
+    assert client.patch(f"/api/households/{hid}", json={"name": "Hh Renamed"}).status_code == 200
+    # someone joins at home, writes a household note, then gets moved
+    inv = client.post("/api/invites", json={"household_id": home}).json()
+    mover = TestClient(client.app, headers={"x-ironrod": "1"})
+    assert mover.post(f"/api/join/{inv['token']}", json={"username": "mover", "display_name": "Mo", "password": PW}).status_code == 200
+    mid = mover.get("/api/me").json()["id"]
+    v = client.get("/api/refs/resolve", params={"q": "Moroni 10:4"}).json()["start_verse_id"]
+    nid = mover.post("/api/notes", json={"body_html": "<p>household thought</p>", "start_verse_id": v, "end_verse_id": v,
+                                         "share": {"household": True}}).json()["id"]
+    seen = lambda: nid in [n["id"] for n in client.get("/api/notes", params={"limit": 200}).json()]
+    assert seen()                                                     # same household: visible
+    assert client.patch(f"/api/admin/users/{mid}", json={"household_id": 99999}).status_code == 404
+    assert client.patch(f"/api/admin/users/{mid}", json={"household_id": hid}).status_code == 200
+    assert mover.get("/api/me").json()["household_id"] == hid          # still signed in, new household
+    assert not seen()                                                 # no longer my household
+    people = {p["id"]: p for p in client.get("/api/people").json()}
+    assert [m["username"] for m in people[hid]["members"]] == ["mover"] and not people[hid]["empty"]
+    log = client.get("/api/admin/security-log").json()["items"]
+    moved = next(i for i in log if i["event"] == "admin_update_user")
+    assert moved["detail"]["moved_to"] == "Hh Renamed" and moved["username"] == "mover"
+    assert {"household_created", "household_renamed"} <= {i["event"] for i in log}
+    # can't delete while someone's in it; members can't touch households
+    assert client.delete(f"/api/households/{hid}").status_code == 409
+    assert mover.post("/api/households", json={"name": "Mine"}).status_code == 403
+    assert mover.delete(f"/api/households/{hid}").status_code == 403
+    # move back, then the empty household can go (and its unused invite links with it)
+    client.patch(f"/api/admin/users/{mid}", json={"household_id": home})
+    stale = client.post("/api/invites", json={"household_id": hid}).json()
+    assert client.get("/api/people").json()[-1]["empty"] is True
+    assert client.delete(f"/api/households/{hid}").status_code == 204
+    assert hid not in {p["id"] for p in client.get("/api/people").json()}
+    assert client.get(f"/api/join/{stale['token']}").status_code == 404
+    assert client.delete(f"/api/households/{hid}").status_code == 404
+    # an admin can move themselves too
+    h2 = client.post("/api/households", json={"name": "Temp"}).json()["id"]
+    assert client.patch(f"/api/admin/users/{me['id']}", json={"household_id": h2}).status_code == 200
+    client.patch(f"/api/admin/users/{me['id']}", json={"household_id": home})
+    client.delete(f"/api/households/{h2}")
