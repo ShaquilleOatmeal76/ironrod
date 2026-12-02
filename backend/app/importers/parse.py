@@ -49,10 +49,27 @@ def blocks(root: Tag) -> list[tuple[str, str]]:
 
 def rich_blocks(root: Tag) -> list[dict]:
     """Like blocks(), plus each block's data-aid (footnotes point at it) and
-    its links: [{kind, text, aid, links: [{text, href}]}]."""
+    its links: [{kind, text, aid, links: [{text, href}]}].
+
+    Come Follow Me sections start with a small header: the scriptures the
+    section is about ("Micah 6:1–8") and its heading. Both are kept, heading
+    first, the scripture line right under it. Videos become a line that links
+    to the video, and teaching tips ("Be patient. …") are kept as quotes."""
     out: list[dict] = []
-    for el in root.find_all(_BLOCK_TAGS):
-        if el.find_parent(["header", "footer", "figure", "nav", "aside"]):
+    for el in root.find_all(lambda t: t.name in _BLOCK_TAGS or (t.name == "figure" and _is_video(t))):
+        if el.name == "figure":
+            out.append(_video(el))
+            continue
+        head = el.find_parent("header")
+        if head is not None:
+            in_section = head.find_parent("section") is not None
+            is_ref = el.name == "p" and "scripture-title" in (el.get("class") or [])
+            if not in_section or not (el.name in ("h2", "h3") or is_ref):
+                continue
+        fig = el.find_parent("figure")
+        if fig is not None and "for-teacher" not in (fig.get("class") or []):
+            continue
+        if el.find_parent(["footer", "nav", "aside"]):
             continue
         if set(el.get("class") or []) & _SKIP_CLASSES:
             continue
@@ -66,9 +83,33 @@ def rich_blocks(root: Tag) -> list[dict]:
         text = _text(el)
         if not text or text.startswith("©"):
             continue
-        kind = {"blockquote": "quote"}.get(el.name, el.name)
-        out.append({"kind": kind, "text": text, "aid": aid, "links": links})
+        kind = "quote" if (el.name == "blockquote" or fig is not None) else el.name
+        block = {"kind": kind, "text": text, "aid": aid, "links": links}
+        # the scripture line goes under the heading it belongs to
+        if head is not None and el.name in ("h2", "h3") and out and out[-1].get("_ref_of") is head:
+            out.insert(len(out) - 1, block)
+            continue
+        if head is not None and el.name == "p":
+            block["_ref_of"] = head
+        out.append(block)
+    for b in out:
+        b.pop("_ref_of", None)
     return out
+
+
+def _is_video(fig: Tag) -> bool:
+    return "video" in (fig.get("class") or []) and fig.find("video") is not None
+
+
+def _video(fig: Tag) -> dict:
+    v = fig.find("video")
+    title = v.get("data-video-title") or _first(fig, ".title") or "Video"
+    length = v.get("data-duration-string")
+    mp4s = [s for s in fig.find_all("source") if (s.get("type") or "").startswith("video/mp4")]
+    best = next((s for s in mp4s if s.get("data-height") == "720"), mp4s[-1] if mp4s else None)
+    text = f"Video: {title}" + (f" ({length})" if length else "")
+    links = [{"text": title, "href": best["src"]}] if best and best.get("src") else []
+    return {"kind": "p", "text": text, "aid": None, "links": links}
 
 
 def links_in(el: Tag) -> list[dict]:

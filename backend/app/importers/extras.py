@@ -54,10 +54,44 @@ def _verses(conn, book: str, chapter: str, ids: str):
     return first + min(nums) - 1, first + max(nums) - 1
 
 
+def resync(conn: sqlite3.Connection, doc_id: int, rich: list[dict]):
+    """Bring a doc's paragraphs in line with a fresh parse of its page, without
+    losing anyone's highlights, notes or links: paragraphs whose text is
+    unchanged keep their id (and everything attached to it) and just move;
+    new ones (like section scripture lines) are added; old ones nobody marked
+    are removed, and marked ones are kept at the end."""
+    old = conn.execute("SELECT id, text FROM doc_paras WHERE doc_id = ? ORDER BY position", (doc_id,)).fetchall()
+    if [r["text"] for r in old] == [b["text"] for b in rich]:
+        return
+    free: dict[str, list[int]] = {}
+    for r in old:
+        free.setdefault(r["text"], []).append(r["id"])
+    conn.execute("UPDATE doc_paras SET position = -id WHERE doc_id = ?", (doc_id,))   # out of the way of UNIQUE
+    for pos, b in enumerate(rich, 1):
+        ids = free.get(b["text"])
+        if ids:
+            conn.execute("UPDATE doc_paras SET position = ?, kind = ? WHERE id = ?", (pos, b["kind"], ids.pop(0)))
+        else:
+            conn.execute("INSERT INTO doc_paras (doc_id, position, kind, text) VALUES (?, ?, ?, ?)",
+                         (doc_id, pos, b["kind"], b["text"]))
+    pos = len(rich)
+    for ids in free.values():
+        for pid in ids:
+            used = conn.execute(
+                "SELECT 1 FROM para_highlights WHERE para_id = ? UNION SELECT 1 FROM notes WHERE para_id = ?"
+                " UNION SELECT 1 FROM para_links WHERE para_id = ?", (pid, pid, pid)).fetchone()
+            if used:
+                pos += 1
+                conn.execute("UPDATE doc_paras SET position = ? WHERE id = ?", (pos, pid))
+            else:
+                conn.execute("DELETE FROM doc_paras WHERE id = ?", (pid,))
+
+
 def save(conn: sqlite3.Connection, doc_id: int, rich: list[dict]) -> int:
     """Store links and footnotes for a doc whose paragraphs are already saved,
     matching paragraphs by position. Returns how many links were kept."""
     paras = [r[0] for r in conn.execute("SELECT id FROM doc_paras WHERE doc_id = ? ORDER BY position", (doc_id,))]
+    paras = paras[:len(rich)]   # paragraphs kept at the end by resync() have no page links
     if len(paras) != len(rich):
         conn.execute("UPDATE docs SET extras = 2 WHERE id = ?", (doc_id,))
         return 0

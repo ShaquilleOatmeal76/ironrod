@@ -105,6 +105,15 @@
 	const noteChips = (p) =>
 		(p.footnotes ?? []).flatMap((n) => n.links.filter((l) => l.kind !== 'web').map((l) => ({ ...l, marker: n.marker })));
 
+	/** A paragraph that is only a scripture reference (a lesson section's
+	 * "Micah 6:1–8"), or a video line: shown as a tappable chip, not prose. */
+	const lineKind = (p) =>
+		p.refs?.length === 1 && p.refs[0].text === p.text && p.refs[0].kind === 'scripture'
+			? 'refline'
+			: p.text.startsWith('Video: ') && p.refs?.[0]?.uri?.endsWith('.mp4')
+				? 'videoline'
+				: '';
+
 	function paraKey(e, pos) {
 		if (e.target !== e.currentTarget) return;
 		if (e.key === 'Enter' || e.key === ' ') {
@@ -184,7 +193,7 @@
 					{:else}
 						<div class="prow" class:selected={sel === p.position} bind:this={els[p.position]} id="p{p.position}">
 							<!-- svelte-ignore a11y_no_static_element_interactions -->
-							<div class="para k-{p.kind}" role="button" tabindex="0" aria-pressed={sel === p.position} onkeydown={(e) => paraKey(e, p.position)} onclick={(e) => { if (/** @type {HTMLElement} */ (e.target).closest('a, .ref')) return; if (/** @type {HTMLElement} */ (e.target).closest('.badges')) { select(p.position, false); sheetOpen = true; } else select(p.position); }}>
+							<div class="para k-{p.kind} {lineKind(p)}" role="button" tabindex="0" aria-pressed={sel === p.position} onkeydown={(e) => paraKey(e, p.position)} onclick={(e) => { if (/** @type {HTMLElement} */ (e.target).closest('a, .ref')) return; if (/** @type {HTMLElement} */ (e.target).closest('.badges')) { select(p.position, false); sheetOpen = true; } else select(p.position); }}>
 								<span class="num mono">{p.position}</span>
 								<span class="text"><span class="mark" class:hl={!!hl} style={hl ? `--c:${paint(hl.color)}` : ''} title={hl?.name}>{#each segments(p.text, p.refs) as seg}{#if !seg.link}{seg.text}{:else}{@const t = linkTarget(seg.link)}{#if 'peek' in t}<button class="ref" onclick={(e) => follow(e, seg.link)}>{seg.text}</button>{:else}<a class="ref" href={t.href} target={t.external ? '_blank' : undefined} rel={t.external ? 'noopener noreferrer' : undefined}>{seg.text}{#if t.external}<span class="ext" aria-label="(opens the Church site)">↗</span>{/if}</a>{/if}{/if}{/each}</span>{#if noteChips(p).length}<span class="chips">{#each noteChips(p) as c}{@const t = linkTarget(c)}{#if 'peek' in t}<button class="nchip mono" onclick={(e) => follow(e, c)}><sup>{c.marker}</sup>{c.label ?? c.text}</button>{:else}<a class="nchip mono" href={t.href} target={t.external ? '_blank' : undefined} rel={t.external ? 'noopener noreferrer' : undefined}><sup>{c.marker}</sup>{c.text}{#if t.external} ↗{/if}</a>{/if}{/each}</span>{/if}</span>
 								{#if p.notes || p.links}
@@ -268,6 +277,12 @@
 	.kind-help .k-li .text { font-size: calc(var(--read-size, 18px) - 2px); }
 	.k-li .text::before { content: '•'; color: var(--text-faint); margin-right: 10px; }
 	.mark.hl { background: color-mix(in srgb, var(--c) 16%, transparent); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--c) 60%, transparent); border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+	.refline .text .ref { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 13px; text-decoration: none; padding: 6px 12px; border: 1px solid #2b3b66; border-radius: 16px; background: #10172a; }
+	.refline .text .ref::before { content: '§'; color: var(--text-faint); }
+	.refline .text .ref:hover { background: #16203a; }
+	.videoline .text .ref { text-decoration: none; }
+	.videoline .text .ref::before { content: '▶ '; color: var(--accent); }
+	.videoline .text { font-size: 15px; color: var(--text-muted); }
 	.ref { all: unset; color: var(--hl-doctrine); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--hl-doctrine) 45%, transparent); text-underline-offset: 3px; cursor: pointer; border-radius: 2px; }
 	.ref:hover { text-decoration-color: var(--hl-doctrine); }
 	.ref:focus-visible { outline: 2px solid var(--accent); }

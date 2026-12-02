@@ -60,7 +60,11 @@ def lesson_page(dates, theme, reading_html, body):
     return f"""<p class="reference">“{dates}. ‘{theme}’”</p><header>
 <p class="title-number">{dates}: “{theme}”</p><h1>{reading_html}</h1></header>
 <div class="body-block"><p id="p1">{body}</p><section><header><h2>Ideas for Learning at Home and at Church</h2></header>
-<p id="p2">Read and ponder.</p></section></div>"""
+<section><header><p class="scripture-title"><a class="scripture-ref" href="/study/scriptures/ot/gen/1?lang=eng&amp;id=p1-p5#p1">Genesis 1:1–5</a></p>
+<h3>Light came first.</h3></header>
+<p id="p2">Read and ponder.</p>
+<figure class="video"><video data-video-title="The Creation" data-duration-string="3:10"><source src="https://assets.example/c-720p.mp4" type="video/mp4" data-height="720"/></video></figure>
+</section></section></div>"""
 
 
 LESSON_HTML = lesson_page(
@@ -322,3 +326,41 @@ def test_whole_book_readings(client):
     assert [refs.label(a, b) for a, b in parse_many(refs, "Micah; Nahum; Habakkuk; Zephaniah")] == \
         ["Micah 1–7", "Nahum 1–3", "Habakkuk 1–3", "Zephaniah 1–3"]
     assert parse_many(refs, "Moses saw God") == [] and parse_many(refs, "Introduction to the Old Testament") == []
+
+
+def test_lesson_sections_keep_their_scriptures_and_videos(imported):
+    lib = {g["kind"]: g for g in imported.get("/api/library").json()}
+    cfm = lib["cfm"]["collections"][0]
+    lesson = next(d for d in imported.get(f"/api/collections/{cfm['id']}").json()["docs"] if d["week_start"] == "2026-01-12")
+    paras = imported.get(f"/api/docs/{lesson['id']}").json()["paras"]
+    rows = [(p["kind"], p["text"]) for p in paras[1:]]
+    assert rows == [("h2", "Ideas for Learning at Home and at Church"), ("h3", "Light came first."),
+                    ("p", "Genesis 1:1–5"), ("p", "Read and ponder."), ("p", "Video: The Creation (3:10)")]
+    assert paras[3]["refs"][0]["label"] == "Genesis 1:1–5"
+    assert paras[5]["refs"][0]["kind"] == "web" and paras[5]["refs"][0]["uri"].endswith("c-720p.mp4")
+
+
+def test_refetching_a_lesson_keeps_highlights(imported):
+    """Lessons imported before section scripture lines were kept get them on
+    refresh; a highlight and a note on an existing paragraph stay put."""
+    conn = imported.app.state.conn
+    doc_id = conn.execute("SELECT d.id FROM docs d JOIN collections c ON c.id = d.collection_id"
+                          " WHERE c.kind = 'cfm' AND d.week_start = '2026-01-12'").fetchone()[0]
+    ponder = conn.execute("SELECT id FROM doc_paras WHERE doc_id = ? AND text = 'Read and ponder.'", (doc_id,)).fetchone()[0]
+    labels = imported.get("/api/highlight-labels").json()["labels"]
+    assert imported.put("/api/para-highlights", json={"para_id": ponder, "label_id": labels[0]["id"]}).status_code == 200
+    # make it look like an old import: no scripture line, no video, plus an old paragraph someone noted
+    with conn:
+        conn.execute("DELETE FROM doc_paras WHERE doc_id = ? AND text IN ('Genesis 1:1–5', 'Video: The Creation (3:10)')", (doc_id,))
+        conn.execute("UPDATE doc_paras SET position = position + 100 WHERE doc_id = ?", (doc_id,))
+        old = conn.execute("INSERT INTO doc_paras (doc_id, position, kind, text) VALUES (?, 999, 'p', 'Removed later')", (doc_id,)).lastrowid
+        gone = conn.execute("INSERT INTO doc_paras (doc_id, position, kind, text) VALUES (?, 998, 'p', 'Nobody cared')", (doc_id,)).lastrowid
+        conn.execute("UPDATE docs SET extras = 0 WHERE id = ?", (doc_id,))
+    imported.post("/api/notes", json={"body_html": "<p>kept</p>", "para_id": old})
+    assert sources.refresh_extras(conn) >= 1
+    paras = imported.get(f"/api/docs/{doc_id}").json()["paras"]
+    texts = [p["text"] for p in paras]
+    assert "Genesis 1:1–5" in texts and texts[-1] == "Removed later" and "Nobody cared" not in texts
+    p = next(p for p in paras if p["text"] == "Read and ponder.")
+    assert p["id"] == ponder and p["highlight"] == labels[0]["id"]
+    assert [x["position"] for x in paras] == list(range(1, len(paras) + 1))

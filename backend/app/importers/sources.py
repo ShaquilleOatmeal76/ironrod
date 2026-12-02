@@ -236,7 +236,10 @@ def refresh_extras(conn, report: Report = _noop) -> int:
         if not data:
             continue
         page = church_content(data)
+        if not page["rich"]:
+            continue
         with conn:
+            extras.resync(conn, doc_id, page["rich"])
             extras.save(conn, doc_id, page["rich"])
             _fill_reading(conn, doc_id, page)
         done += 1
