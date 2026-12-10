@@ -39,3 +39,27 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  # --- Cloudflare Tunnel (optional): serves Iron Rod at your own domain ---------
+  # Only starts when .env has  COMPOSE_PROFILES=cloudflare  and  TUNNEL_TOKEN=...
+  # It dials out to Cloudflare, so no router ports are opened. See docs/DOMAIN.md.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: ironrod-tunnel
+    profiles: [cloudflare]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on: [ironrod]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 100
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
