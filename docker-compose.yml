@@ -16,6 +16,10 @@ services:
       # Set it in a .env file next to this one, e.g.  IRONROD_TRUST_PROXY=tailscale
       # Leave it empty if nothing is in front. See docs/FUNNEL.md.
       IRONROD_TRUST_PROXY: ${IRONROD_TRUST_PROXY:-}
+      # The landing page's request-access form (docs/LANDING.md): which site may
+      # send requests, and the Turnstile secret for its "are you a person" check.
+      IRONROD_SITE_ORIGINS: ${IRONROD_SITE_ORIGINS:-https://theironrodproject.com,https://www.theironrodproject.com}
+      IRONROD_TURNSTILE_SECRET: ${IRONROD_TURNSTILE_SECRET:-}
       # Nightly backups into ./data/backups (see docs/BACKUPS.md).
       IRONROD_BACKUP_KEEP: ${IRONROD_BACKUP_KEEP:-14}     # days to keep
       IRONROD_BACKUP_HOURS: ${IRONROD_BACKUP_HOURS:-24}   # hours between copies

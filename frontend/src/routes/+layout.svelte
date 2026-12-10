@@ -10,7 +10,7 @@
 	import TrailChip from '#lib/components/TrailChip.svelte';
 	import LessonBar from '#lib/components/LessonBar.svelte';
 	import { beforeNav, afterNav } from '#lib/trail.svelte.js';
-	import { updated } from '$app/state';
+	import { updated, page } from '$app/state';
 	import Sidebar from '#lib/components/Sidebar.svelte';
 	import StatusBar from '#lib/components/StatusBar.svelte';
 	import SuggestPopup from '#lib/components/SuggestPopup.svelte';
@@ -25,6 +25,14 @@
 
 	let { data, children } = $props();
 	let menuOpen = $state(false);
+
+	// admins: how many access requests are waiting (a dot on the avatar)
+	let waiting = $state(0);
+	$effect(() => {
+		if (session.me?.role !== 'admin') return;
+		page.url.pathname; // re-check when moving around
+		api.accessCount().then((r) => (waiting = r.pending)).catch(() => {});
+	});
 
 	function backToReading() {
 		const l = lastRead();
@@ -50,6 +58,7 @@
 			{ id: 'go-account', title: 'My account', hint: 'password name', group: 'go', run: () => goto('/account') },
 			{ id: 'sign-out', title: 'Sign out', group: 'help', run: signOut },
 			{ id: 'go-security', title: 'Security log (admin)', hint: 'failed logins audit sign-ins', group: 'go', run: () => goto('/security'), when: () => session.me?.role === 'admin' },
+			{ id: 'go-requests', title: 'Access requests (admin)', hint: 'invite approve sign up landing page', group: 'go', run: () => goto('/requests'), when: () => session.me?.role === 'admin' },
 			{ id: 'go-content', title: 'Add content (admin)', hint: 'import conference come follow me hymns study helps books', group: 'go', run: () => goto('/content'), when: () => session.me?.role === 'admin' },
 			{ id: 'go-backups', title: 'Backups (admin)', hint: 'backup restore download database', group: 'go', run: () => goto('/backups'), when: () => session.me?.role === 'admin' },
 			{ id: 'guide', title: 'How to use Iron Rod (guide)', hint: 'help tutorial manual learn shortcuts', group: 'help', keys: 'g h', run: () => goto('/guide') },
@@ -161,7 +170,7 @@
 		</button>
 		{#if session.me}
 			<div class="account">
-				<button class="avatar mono" aria-label="Account menu for {session.me.name}" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>{session.me.initials}</button>
+				<button class="avatar mono" aria-label="Account menu for {session.me.name}" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>{session.me.initials}{#if waiting}<span class="dot" aria-label="{waiting} waiting"></span>{/if}</button>
 				{#if menuOpen}
 					<div class="acct-menu" role="menu">
 						<div class="who">
@@ -172,7 +181,8 @@
 						<a role="menuitem" href="/journal" onclick={() => (menuOpen = false)}>Journal <span class="mono">g j</span></a>
 						<a role="menuitem" href="/family" onclick={() => (menuOpen = false)}>Family & groups</a>
 						<a role="menuitem" href="/account" onclick={() => (menuOpen = false)}>Account</a>
-						{#if session.me.role === 'admin'}<a role="menuitem" href="/content" onclick={() => (menuOpen = false)}>Add content</a>
+						{#if session.me.role === 'admin'}<a role="menuitem" href="/requests" onclick={() => (menuOpen = false)}>Access requests{#if waiting} <span class="badge mono">{waiting}</span>{/if}</a>
+							<a role="menuitem" href="/content" onclick={() => (menuOpen = false)}>Add content</a>
 							<a role="menuitem" href="/security" onclick={() => (menuOpen = false)}>Security log</a>
 							<a role="menuitem" href="/backups" onclick={() => (menuOpen = false)}>Backups</a>{/if}
 						<a role="menuitem" href="/guide" onclick={() => (menuOpen = false)}>Guide &amp; help <span class="mono">g h</span></a>
@@ -288,6 +298,9 @@
 		cursor: pointer;
 	}
 	.avatar:hover { border-color: var(--accent); }
+	.avatar { position: relative; }
+	.avatar .dot { position: absolute; top: -1px; right: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--hl-promise); border: 2px solid var(--bg); }
+	.badge { margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: var(--hl-promise); color: var(--bg); font-size: 11px; }
 	.acct-menu {
 		position: absolute;
 		right: 0;

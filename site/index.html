@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+	<title>Iron Rod · scripture study, built at home</title>
+	<meta name="description" content="Iron Rod is a fast, focused scripture study app built for one family and run on a server in their home. Read, highlight, take notes and follow Come Follow Me together. Invite only." />
+	<meta name="theme-color" content="#0b0d10" />
+	<meta property="og:title" content="Iron Rod" />
+	<meta property="og:description" content="Scripture study, built at home. Read, highlight, take notes and follow Come Follow Me together." />
+	<meta property="og:type" content="website" />
+	<meta property="og:url" content="https://theironrodproject.com/" />
+	<meta property="og:image" content="https://theironrodproject.com/img/og.png" />
+	<meta name="twitter:card" content="summary_large_image" />
+	<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+	<link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+	<link rel="preload" href="/fonts/source-serif-4-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+	<link rel="stylesheet" href="/style.css" />
+	<script src="/config.js" defer></script>
+	<script src="/app.js" defer></script>
+</head>
+<body>
+	<header class="top">
+		<a class="brand" href="/" aria-label="Iron Rod home">
+			<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1.5" y="1.5" width="23" height="23" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 6v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="13" cy="6" r="1.8" fill="currentColor"/></svg>
+			<span class="mono">ironrod</span>
+		</a>
+		<nav class="mono" aria-label="Page">
+			<a href="#demo">demo</a>
+			<a href="#features">features</a>
+			<a href="#about">about</a>
+			<a class="pill" href="#access">request access</a>
+		</nav>
+	</header>
+
+	<main>
+		<!-- ───────────── hero ───────────── -->
+		<section class="hero">
+			<div class="hero-copy">
+				<p class="eyebrow mono"><span class="cursor">&gt;</span> scripture study · self-hosted · invite only</p>
+				<h1>Hold fast to <em>the word.</em></h1>
+				<p class="lede">
+					Iron Rod is a scripture study app I built for my family. Read, highlight, take notes and follow
+					Come Follow Me together, on a server in our home. No ads, no tracking, no feeds fighting for your attention.
+				</p>
+				<div class="cta">
+					<a class="btn" href="#access">Request access</a>
+					<a class="btn ghost" href="#demo">Try it here ↓</a>
+				</div>
+				<p class="status mono"><span class="led"></span> running at home · <span id="year"></span></p>
+			</div>
+			<figure class="hero-shot">
+				<img src="/img/desktop-reader.webp" width="1300" height="850" alt="Iron Rod on a computer: Alma 32 open with highlighted verses and the study panel" fetchpriority="high" />
+				<img class="phone" src="/img/phone-library.webp" width="390" height="664" alt="Iron Rod on a phone: the Library with this week's lesson" />
+			</figure>
+		</section>
+
+		<!-- ───────────── demo ───────────── -->
+		<section id="demo" class="demo-wrap">
+			<div class="section-head">
+				<p class="kicker mono">01 · try it</p>
+				<h2>This is what reading feels like.</h2>
+				<p>A live slice of the reader. Tap a verse to highlight it, select a few words to mark just those, and tap the
+					<span class="mono acc">rod of iron</span> link to peek at the reference without leaving your place.</p>
+			</div>
+
+			<div class="demo" id="reader">
+				<div class="demo-bar mono">
+					<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+					<span>1 Nephi 8 · Lehi's dream</span>
+					<span class="demo-tag">demo · nothing is saved</span>
+				</div>
+				<div class="demo-body">
+					<ol class="verses" aria-label="1 Nephi 8, verses 19 to 24">
+						<li data-n="19"><span class="num mono">19</span><span class="text">And I beheld a <button class="ref" data-peek="1 Nephi 11:25">rod of iron</button>, and it extended along the bank of the river, and led to the tree by which I stood.</span></li>
+						<li data-n="20"><span class="num mono">20</span><span class="text">And I also beheld a strait and narrow path, which came along by the rod of iron, even to the tree by which I stood; and it also led by the head of the fountain, unto a large and spacious field, as if it had been a world.</span></li>
+						<li data-n="21"><span class="num mono">21</span><span class="text">And I saw numberless concourses of people, many of whom were pressing forward, that they might obtain the path which led unto the tree by which I stood.</span></li>
+						<li data-n="22"><span class="num mono">22</span><span class="text">And it came to pass that they did come forth, and commence in the path which led to the tree.</span></li>
+						<li data-n="23"><span class="num mono">23</span><span class="text">And it came to pass that there arose a mist of darkness; yea, even an exceedingly great mist of darkness, insomuch that they who had commenced in the path did lose their way, that they wandered off and were lost.</span></li>
+						<li data-n="24" class="hl hl-christ"><span class="num mono">24</span><span class="text">And it came to pass that I beheld others pressing forward, and they came forth and caught hold of the end of the rod of iron; and they did press forward through the mist of darkness, <mark class="w hl-promise">clinging to the rod of iron</mark>, even until they did come forth and partake of the fruit of the tree.</span></li>
+					</ol>
+
+					<aside class="side" aria-live="polite">
+						<div class="side-empty" id="side-empty">
+							<p class="mono k">// study panel</p>
+							<p>Tap a verse.</p>
+						</div>
+						<div class="side-verse" id="side-verse" hidden>
+							<p class="mono k" id="side-ref">1 NEPHI 8:24</p>
+							<p class="mono k2">HIGHLIGHT</p>
+							<div class="swatches" id="swatches">
+								<button class="sw" data-c="christ" aria-label="Christ (teal)"></button>
+								<button class="sw" data-c="promise" aria-label="Promise (amber)"></button>
+								<button class="sw" data-c="doctrine" aria-label="Doctrine (blue)"></button>
+								<button class="sw" data-c="question" aria-label="Question (purple)"></button>
+								<button class="sw clear" data-c="" aria-label="Remove highlight">×</button>
+							</div>
+							<p class="mono k2">NOTES</p>
+							<div class="note" id="side-note">
+								<p class="who mono">Dad · 2 days ago</p>
+								<p>The ones who made it didn't just touch the rod, they kept holding it the whole way through the mist.</p>
+							</div>
+						</div>
+					</aside>
+				</div>
+
+				<div class="wordbar" id="wordbar" hidden>
+					<span class="mono">mark words</span>
+					<button class="sw" data-w="christ" aria-label="teal"></button>
+					<button class="sw" data-w="promise" aria-label="amber"></button>
+					<button class="sw" data-w="doctrine" aria-label="blue"></button>
+				</div>
+
+				<div class="peek" id="peek" hidden role="dialog" aria-label="Reference">
+					<div class="peek-head mono"><span id="peek-ref">1 NEPHI 11:25</span><button id="peek-close" aria-label="Close">×</button></div>
+					<p>And it came to pass that I beheld that the rod of iron, which my father had seen, was <mark class="w hl-christ">the word of God</mark>, which led to the fountain of living waters, or to the tree of life; which waters are a representation of the love of God; and I also beheld that the tree of life was a representation of the love of God.</p>
+					<p class="mono foot">open chapter → · your place in 1 Nephi 8 is kept</p>
+				</div>
+			</div>
+		</section>
+
+		<!-- ───────────── screenshots ───────────── -->
+		<section class="shots">
+			<figure><img src="/img/phone-reader.webp" width="390" height="664" loading="lazy" alt="Phone: a chapter with highlights" /><figcaption class="mono">read</figcaption></figure>
+			<figure><img src="/img/phone-lesson.webp" width="390" height="664" loading="lazy" alt="Phone: this week's Come Follow Me lesson" /><figcaption class="mono">come follow me</figcaption></figure>
+			<figure><img src="/img/phone-highlights.webp" width="390" height="664" loading="lazy" alt="Phone: all your highlights" /><figcaption class="mono">highlights</figcaption></figure>
+		</section>
+
+		<!-- ───────────── features ───────────── -->
+		<section id="features">
+			<div class="section-head">
+				<p class="kicker mono">02 · what's inside</p>
+				<h2>A study tool, not a reading app.</h2>
+			</div>
+			<div class="grid">
+				<article class="card">
+					<p class="ico mono">¶</p>
+					<h3>Every verse is a workspace</h3>
+					<p>Highlight in colors that mean something, or mark just a phrase. Notes, links between verses, and everything that cites a verse, one tap away.</p>
+				</article>
+				<article class="card">
+					<p class="ico mono">↔</p>
+					<h3>Jump around without getting lost</h3>
+					<p>Peek at any reference in place. Bounce from a lesson to a talk to a chapter and back, and the trail remembers exactly where you were.</p>
+				</article>
+				<article class="card">
+					<p class="ico mono">◷</p>
+					<h3>Come Follow Me, this week</h3>
+					<p>The week's lesson opens with its readings, videos and linked talks as a checklist, so you can see how far you've got.</p>
+				</article>
+				<article class="card">
+					<p class="ico mono">⌘</p>
+					<h3>A whole library, connected</h3>
+					<p>Conference talks, lesson manuals, study helps, hymns and Church books, with their footnotes and scripture links working inside the app.</p>
+				</article>
+				<article class="card">
+					<p class="ico mono">⌂</p>
+					<h3>Built for a family</h3>
+					<p>Share notes with your household or the whole family, follow along in the feed, and keep an encrypted journal that only you can read.</p>
+				</article>
+				<article class="card">
+					<p class="ico mono">⛨</p>
+					<h3>Private by design</h3>
+					<p>Runs on hardware we own. Two-step sign-in, nightly checked backups, no trackers, no analytics, and nothing sold or shared. Ever.</p>
+				</article>
+			</div>
+		</section>
+
+		<!-- ───────────── how it's built ───────────── -->
+		<section class="stack">
+			<div class="section-head">
+				<p class="kicker mono">03 · under the hood</p>
+				<h2>Built at home, the hard way.</h2>
+			</div>
+			<pre class="term mono" aria-label="How a request reaches Iron Rod"><span class="d">you</span> ──https──▶ <span class="a">cloudflare</span> <span class="d">(waf · bot checks · rate limits)</span>
+                    │
+                    ▼  <span class="d">outbound-only tunnel, no open ports</span>
+<span class="a">home server</span>  ── cloudflared ──▶ <span class="a">iron rod</span>
+                                 ├─ fastapi + sqlite <span class="d">(fts5 search)</span>
+                                 ├─ sveltekit web app <span class="d">(installable)</span>
+                                 └─ nightly backups <span class="d">(verified)</span></pre>
+		</section>
+
+		<!-- ───────────── about ───────────── -->
+		<section id="about" class="about">
+			<div class="section-head">
+				<p class="kicker mono">04 · about</p>
+				<h2>Hi, I'm Kade.</h2>
+			</div>
+			<div class="about-body">
+				<p>I work in IT and I'm finishing a degree in cybersecurity. My family studies the scriptures together, and I wanted
+					a tool that felt as good as the ones I use at work: fast, keyboard-friendly, and built for actually <em>studying</em>,
+					not just reading.</p>
+				<p>So I built one. Iron Rod runs on a small server in our home. My family uses it every day, and most new features
+					start as a request from one of them, like highlighting just part of a verse.</p>
+				<p>It's a personal project, so it's invite only. If you'd like to use it, ask below.</p>
+			</div>
+		</section>
+
+		<!-- ───────────── access ───────────── -->
+		<section id="access" class="access">
+			<div class="section-head">
+				<p class="kicker mono">05 · get access</p>
+				<h2>Request an invite.</h2>
+				<p>Tell me who you are and how we know each other. If it's a yes, I'll send you a personal invite link.</p>
+			</div>
+			<form id="request" class="form" novalidate>
+				<label>Your name
+					<input name="name" required maxlength="80" autocomplete="name" />
+				</label>
+				<label>Email or phone
+					<input name="contact" required maxlength="120" autocomplete="email" inputmode="email" />
+					<span class="hint">Only used to send your invite.</span>
+				</label>
+				<label>How do you know me?
+					<input name="relation" maxlength="120" placeholder="cousin, ward member, coworker…" />
+				</label>
+				<label>Anything else? <span class="opt">(optional)</span>
+					<textarea name="message" rows="3" maxlength="600"></textarea>
+				</label>
+				<!-- people leave this empty; bots fill it in -->
+				<label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off" /></label>
+				<div id="ts" class="ts"></div>
+				<button class="btn" type="submit" id="send">Send request</button>
+				<p class="form-msg" id="form-msg" role="status"></p>
+			</form>
+			<p class="have mono">already have an account? <a href="https://app.theironrodproject.com">open iron rod →</a></p>
+		</section>
+	</main>
+
+	<footer class="foot">
+		<p class="mono">iron rod · built by kade bigelow · <span id="year2"></span></p>
+		<p class="fine">Iron Rod is a personal project. It is not made, endorsed or supported by The Church of Jesus Christ of Latter-day Saints.
+			Scripture text shown here is in the public domain.</p>
+	</footer>
+</body>
+</html>

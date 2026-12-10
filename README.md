@@ -117,6 +117,8 @@ ironrod/
 │       └── routes/          read, doc, library, split, plans, notes, search, graph
 ├── docs/ACCESS.md           HTTPS over Tailscale, installing on phones
 ├── docs/DOMAIN.md           your own domain through a Cloudflare Tunnel
+├── docs/LANDING.md          the public landing page and request-access form
+├── site/                    the landing page (static, Cloudflare Pages)
 ├── docs/BACKUPS.md          nightly backups, pulling copies off-server, restoring
 ├── Dockerfile               builds the web app, then bundles it with the API
 └── docker-compose.yml

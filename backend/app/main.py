@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from app import db
 from app.deps import current_session
 from app.refs import RefIndex
-from app.routers import accounts, docs, graph, journal, library, markup, plans, search, social, twofactor, security_log, highlights, backups as backups_router, export, lessons
+from app.routers import accounts, docs, graph, journal, library, markup, plans, search, social, twofactor, security_log, highlights, backups as backups_router, export, lessons, access
 from app import backups
 import asyncio
 from app import netinfo
@@ -63,6 +63,7 @@ app.include_router(docs.router, dependencies=[Depends(current_session)])
 app.include_router(plans.router, dependencies=[Depends(current_session)])
 app.include_router(graph.router, dependencies=[Depends(current_session)])
 app.include_router(accounts.router)
+app.include_router(access.router)   # public POST; admin routes check for themselves
 app.include_router(twofactor.router, dependencies=[Depends(current_session)])
 app.include_router(security_log.router, dependencies=[Depends(current_session)])
 app.include_router(highlights.router, dependencies=[Depends(current_session)])
@@ -80,6 +81,16 @@ async def add_security_headers(request: Request, call_next):
     if request.url.path == "/_app/version.json":
         # how open pages notice a new version; must never be served from a cache
         response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+@app.middleware("http")
+async def site_cors(request: Request, call_next):
+    """The landing page (another origin) may post access requests, and read the
+    answer, including errors. Nothing else in the API is readable cross-origin."""
+    response = await call_next(request)
+    if request.url.path == "/api/access-requests" and request.method in ("POST", "OPTIONS"):
+        response.headers.update(access.cors_headers(request.headers.get("origin")))
     return response
 
 
