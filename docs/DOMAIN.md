@@ -77,7 +77,8 @@ your sign-in should show your real public address and "internet".
 - **Updates:** the tunnel image is pinned; Dependabot opens a PR monthly when a
   new cloudflared is out. After merging: `git pull && docker compose pull && docker compose up -d`.
 
-- **Funnel:** once the domain works, turn Funnel off (`sudo tailscale funnel reset`)
+- **Funnel:** once the domain works, turn Funnel off with `sudo tailscale funnel --https=8443 off`
+  (not `funnel reset`: that also clears every tailnet-only Serve address)
   so there's one public door, not two. Tailscale Serve for home use can stay.
 - **Recommended Cloudflare settings** (dashboard → your domain):
   - SSL/TLS → Edge Certificates → **Always Use HTTPS** on, minimum TLS 1.2
