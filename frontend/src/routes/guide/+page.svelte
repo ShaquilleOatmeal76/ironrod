@@ -228,9 +228,9 @@
 				<p class="dim">The button knows which phone and browser you're on and shows the exact steps for it (or installs it in one tap, on Android and computers).</p>
 			{/if}
 			<div class="note">
-				<strong>Can't reach the page?</strong> Iron Rod runs on a computer at our house. Use the exact address you were
-				sent, including the <code>:8443</code> at the end if it has one, and check your internet connection. If you were asked
-				to install the <strong>Tailscale</strong> app instead, make sure it's switched on.
+				<strong>Can't reach the page?</strong> Iron Rod runs on a computer at our house. Our address is
+				<code>app.theironrodproject.com</code>. If an old Iron Rod icon on your phone stopped working, delete it, open that
+				address, sign in and install again. Your notes and highlights are all still there.
 			</div>
 			<h3>Finding your way around</h3>
 			{#if phone}

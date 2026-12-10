@@ -33,8 +33,9 @@ docker compose up -d --build
 
 Open `http://<your-server>:8642`, or set up HTTPS over Tailscale so it can be
 installed as an app on phones: see **[docs/ACCESS.md](docs/ACCESS.md)**. To let
-family outside your home in without installing anything, use Tailscale Funnel:
-**[docs/FUNNEL.md](docs/FUNNEL.md)**. Lock the server down in Tailscale first:
+family outside your home in without installing anything, put it on your own
+domain with a Cloudflare Tunnel: **[docs/DOMAIN.md](docs/DOMAIN.md)** (no router
+ports opened). Tailscale Funnel also works: **[docs/FUNNEL.md](docs/FUNNEL.md)**. Lock the server down in Tailscale first:
 **[docs/TAILSCALE-POLICY.md](docs/TAILSCALE-POLICY.md)**. On first start it downloads the scripture
 data (~8 MB) and loads it into `./data/ironrod.db`. That takes a few seconds.
 
@@ -115,6 +116,7 @@ ironrod/
 │       ├── lib/             shared state, API client, components
 │       └── routes/          read, doc, library, split, plans, notes, search, graph
 ├── docs/ACCESS.md           HTTPS over Tailscale, installing on phones
+├── docs/DOMAIN.md           your own domain through a Cloudflare Tunnel
 ├── docs/BACKUPS.md          nightly backups, pulling copies off-server, restoring
 ├── Dockerfile               builds the web app, then bundles it with the API
 └── docker-compose.yml

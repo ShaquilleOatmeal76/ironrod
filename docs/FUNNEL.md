@@ -1,3 +1,6 @@
+> **Replaced:** Iron Rod now runs at `https://app.theironrodproject.com` through a
+> Cloudflare Tunnel ([DOMAIN.md](DOMAIN.md)). This page stays for reference or as a fallback.
+
 # Sharing Iron Rod outside your home with Tailscale Funnel
 
 Funnel gives Iron Rod a public HTTPS address on the internet, so family members
