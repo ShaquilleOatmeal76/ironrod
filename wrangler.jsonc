@@ -1,0 +1,11 @@
+// Cloudflare Workers config for the landing page (theironrodproject.com).
+// Only used if the site is deployed as a Worker with static assets instead of
+// classic Pages. It serves the files in site/ as-is (including site/_headers).
+{
+  "name": "ironrod-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./site",
+    "not_found_handling": "404-page"
+  }
+}
