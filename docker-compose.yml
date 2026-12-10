@@ -4,7 +4,10 @@ services:
     container_name: ironrod
     restart: unless-stopped
     ports:
-      - "8642:8000"   # open http://<server>:8642 (or your Tailscale name)
+      # open http://<server>:8642 (or your Tailscale name). Behind a tunnel or
+      # Tailscale Serve, set IRONROD_PORT=127.0.0.1:8642 in .env so only the
+      # server itself can reach it and nobody can go around the tunnel.
+      - "${IRONROD_PORT:-8642}:8000"
     volumes:
       - ./data:/data  # the database, logs and nightly backups (data/backups)
     environment:
@@ -44,7 +47,7 @@ services:
   # Only starts when .env has  COMPOSE_PROFILES=cloudflare  and  TUNNEL_TOKEN=...
   # It dials out to Cloudflare, so no router ports are opened. See docs/DOMAIN.md.
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.0   # Dependabot proposes new versions
     container_name: ironrod-tunnel
     profiles: [cloudflare]
     restart: unless-stopped

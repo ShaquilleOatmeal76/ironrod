@@ -67,6 +67,16 @@ your sign-in should show your real public address and "internet".
 
 ## 4. Afterwards
 
+- **Close the side door:** add `IRONROD_PORT=127.0.0.1:8642` to `.env` and
+  `docker compose up -d`. Port 8642 then only answers the server itself
+  (Tailscale Serve and the tunnel still work), so nobody on your Wi-Fi can
+  skip Cloudflare.
+- **Only your country:** Security → WAF → Custom rules → Create:
+  `(http.host eq "app.theironrodproject.com" and not ip.src.country in {"US"})` → Block.
+  Add a country code when someone travels or serves a mission abroad.
+- **Updates:** the tunnel image is pinned; Dependabot opens a PR monthly when a
+  new cloudflared is out. After merging: `git pull && docker compose pull && docker compose up -d`.
+
 - **Funnel:** once the domain works, turn Funnel off (`sudo tailscale funnel reset`)
   so there's one public door, not two. Tailscale Serve for home use can stay.
 - **Recommended Cloudflare settings** (dashboard → your domain):
