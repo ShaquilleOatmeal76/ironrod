@@ -1,5 +1,8 @@
 /* Iron Rod theme tokens -- change colors here and the whole app follows. */
 :root {
+	/* height of the phone tab bar (Read · Plans · Feed · Journal · More); 0 when it isn't shown.
+	   Bottom sheets and toasts sit above it so nothing important hides underneath. */
+	--mobile-nav-h: 0px;
 	--bg: #0b0d10;
 	--bg-raised: #0e1115;
 	--surface: #12161b;
@@ -106,4 +109,8 @@ button { font-family: inherit; }
 .note-body span[data-type='tag'] {
 	color: var(--text-muted);
 	background: #1a2029;
+}
+
+@media (max-width: 900px) {
+	:root { --mobile-nav-h: calc(61px + env(safe-area-inset-bottom)); }
 }

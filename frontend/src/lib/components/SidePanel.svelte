@@ -130,8 +130,8 @@
 	@media (max-width: 1100px) {
 		.side {
 			display: block;
-			position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-			width: auto; height: min(72dvh, 640px);
+			position: fixed; left: 0; right: 0; bottom: var(--mobile-nav-h); z-index: 40;
+			width: auto; height: min(72dvh, 640px, calc(100dvh - var(--mobile-nav-h) - 80px));
 			border-left: 0; border-top: 1px solid var(--border-strong);
 			border-radius: 16px 16px 0 0; overflow: hidden;
 			box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.5);

@@ -309,7 +309,7 @@
 	.footlink { display: flex; flex-direction: column; gap: 4px; color: var(--text); text-decoration: none; padding: 8px 0; }
 	.footlink.right { text-align: right; }
 	.faint { color: var(--text-faint); font-size: 11px; }
-	.toast { position: fixed; left: 50%; bottom: 48px; transform: translateX(-50%); z-index: 50; padding: 8px 14px; border-radius: 6px; font-size: 12px; background: var(--surface-hover); border: 1px solid var(--border-strong); }
+	.toast { position: fixed; left: 50%; bottom: calc(48px + var(--mobile-nav-h)); transform: translateX(-50%); z-index: 50; padding: 8px 14px; border-radius: 6px; font-size: 12px; background: var(--surface-hover); border: 1px solid var(--border-strong); }
 	@media (max-width: 600px) {
 		.reader { padding: 24px 12px 64px; }
 		h1 { font-size: 28px; }

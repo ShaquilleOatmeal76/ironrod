@@ -212,5 +212,6 @@
 	.save:disabled { opacity: 0.4; cursor: default; }
 	.ghost { border: 1px solid var(--border-strong); background: transparent; color: var(--text-muted); }
 	.kbd { font-weight: 500; opacity: 0.8; }
+	@media (hover: none) { .kbd { display: none; } }
 	.error { margin: 0 14px 8px; color: var(--hl-promise); font-size: 13px; }
 </style>
