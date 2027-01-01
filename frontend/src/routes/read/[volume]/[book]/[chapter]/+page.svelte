@@ -46,6 +46,29 @@
 	const selected = $derived(range ? ch.verses[range.from - 1] : null);
 	const selectedEnd = $derived(range ? ch.verses[range.to - 1] : null);
 	const multi = $derived(!!range && range.to > range.from);
+
+	// Tap a verse that has notes → its notes show right under it (tap one to open
+	// the full panel with comments, reactions and editing).
+	let preview = $state(/** @type {{ id: number, notes: any[] } | null} */ (null));
+	$effect(() => {
+		const v = !multi && selected && ann[selected.number]?.notes ? selected : null;
+		const count = v ? ann[v.number].notes : 0;
+		if (!v) {
+			preview = null;
+			return;
+		}
+		if (preview?.id === v.id && preview.notes.length === count) return;
+		api.verse(v.id).then(
+			(d) => {
+				if (selected?.id === v.id) preview = { id: v.id, notes: d.notes.filter((x) => x.relation !== 'mention') };
+			},
+			() => {}
+		);
+	});
+	function noteWhen(ts) {
+		const d = new Date(ts.replace(' ', 'T') + 'Z');
+		return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).toLowerCase();
+	}
 	const inRange = (n) => !!range && n >= range.from && n <= range.to;
 	const rangeLabel = $derived(range ? `${ch.book_title} ${ch.chapter}:${range.from}${multi ? `–${range.to}` : ''}` : '');
 	// the highlight shared by every selected verse, if they all have the same one
@@ -360,6 +383,17 @@
 							{/if}
 						</div>
 
+						{#if isLast && !multi && !sheetOpen && preview?.id === v.id && preview.notes.length}
+							<div class="notepeek">
+								{#each preview.notes as n (n.id)}
+									<button class="np" onclick={() => (sheetOpen = true)} aria-label="Open note by {n.mine ? 'you' : n.author.name}">
+										<span class="who mono"><span class="av">{n.author.initials}</span>{n.mine ? 'you' : n.author.name} · {noteWhen(n.created_at)}{#if n.comments} · {n.comments} {n.comments === 1 ? 'reply' : 'replies'}{/if}</span>
+										<span class="body">{n.text}</span>
+									</button>
+								{/each}
+							</div>
+						{/if}
+
 						{#if isLast}
 							<div class="tools" role="toolbar" aria-label="Mark up {rangeLabel}">
 								{#if multi}<span class="rangelbl mono">{rangeLabel} · {range.to - range.from + 1} verses</span>{/if}
@@ -482,6 +516,14 @@
 	.badge.link { color: var(--accent); border-color: var(--accent-line); }
 	.badge.note { color: var(--hl-promise); border-color: #4a3a1e; }
 
+	.notepeek { display: flex; flex-direction: column; gap: 6px; padding: 0 16px 10px 60px; }
+	@media (max-width: 700px) { .notepeek { padding-left: 16px; } }
+	.np { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 10px 12px; cursor: pointer;
+		border: 1px solid var(--border); border-left: 3px solid var(--hl-promise); border-radius: 8px; background: var(--surface); }
+	.np:hover, .np:focus-visible { background: var(--surface-hover); border-color: var(--border-strong); border-left-color: var(--hl-promise); }
+	.np .who { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-faint); }
+	.np .av { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent-dim); color: var(--accent); font-size: 9px; }
+	.np .body { font-size: 14px; line-height: 1.5; color: var(--text-soft); white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 	.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 16px 14px 60px; }
 	.tool {
 		height: 34px; padding: 0 10px; border-radius: var(--radius);
