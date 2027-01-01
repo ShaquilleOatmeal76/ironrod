@@ -51,7 +51,7 @@ services:
   # Only starts when .env has  COMPOSE_PROFILES=cloudflare  and  TUNNEL_TOKEN=...
   # It dials out to Cloudflare, so no router ports are opened. See docs/DOMAIN.md.
   cloudflared:
-    image: cloudflare/cloudflared:2026.12.0   # Dependabot proposes new versions
+    image: cloudflare/cloudflared:2026.12.2   # Dependabot proposes new versions
     container_name: ironrod-tunnel
     profiles: [cloudflare]
     restart: unless-stopped
