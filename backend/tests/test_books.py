@@ -47,13 +47,12 @@ PAGES = {
 def books(client):
     mp = pytest.MonkeyPatch()
 
-    def fake_json(url):
-        uri = url.split("uri=", 1)[1]
+    def fake_church(uri, listing=False):   # the page, already in the shape _church returns
         if uri not in PAGES:
             return None
         body, notes = PAGES[uri]
         return {"meta": {"title": "x"}, "content": {"body": body, "footnotes": notes}}
-    mp.setattr(fetch, "get_json", fake_json)
+    mp.setattr(sources, "_church", fake_church)
     conn = client.app.state.conn
     assert sources.book(conn, "/scriptures/gs") == 2
     assert sources.book(conn, "/manual/hymns") == 1

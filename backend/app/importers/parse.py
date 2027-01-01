@@ -3,9 +3,14 @@
 Page structure notes (from the sites' current markup and from other
 open-source importers that track it):
 
-churchofjesuschrist.org content API
-  GET /study/api/v3/language-pages/type/content?lang=eng&uri=<uri>
-  -> {"content": {"body": "<html…>"}, "meta": {...}}
+churchofjesuschrist.org Gospel Library pages
+  The content API (/study/api/v3/language-pages/…) was retired in Dec 2026; we
+  now read the page itself, GET /study/<uri>?lang=eng, and church_html() turns
+  it back into the shape that API gave: {"content": {"body", "footnotes"}}.
+  The page's text is the <article data-uri="<uri>">; a listing may lack one,
+  then its <main> is used. Footnotes are <li data-full-marker="5."> (or older
+  <li id="note5">) in the article's <footer>; the paragraph they belong to has
+  the marker link <a class="note-ref" href="#note5">.
   Talk body: <header> with h1, p.author-name, p.author-role, p.kicker;
   paragraphs are <p id="p1"> (older) or <p id="p_aB3dE"> (newer);
   footnote markers are <sup class="marker">; notes live in <footer>.
@@ -124,6 +129,44 @@ def links_in(el: Tag) -> list[dict]:
     return out
 
 
+_NOTE_NUM = re.compile(r"note-?(\d+)")
+
+
+def church_html(html: str, uri: str, listing: bool = False) -> dict | None:
+    """A Gospel Library web page -> {"meta": {"title"}, "content": {"body", "footnotes"}},
+    the same shape the retired content API gave. None if the page has no text.
+
+    A talk is only ever read from the <article> naming it; a listing (a table of
+    contents) falls back to <main>, since some listings aren't an article."""
+    # the live pages drop the space between two footnoted words: "endless</a><em></em><a …>torment"
+    html = re.sub(r"</a><em></em>(?=<a\b)", "</a> ", html)
+    soup = BeautifulSoup(html, "html.parser")
+    body = soup.find("article", attrs={"data-uri": uri})
+    if body is None and listing:
+        body = soup.find("main")
+    if body is None:
+        return None
+    for svg in soup.find_all("svg"):   # an icon's <title>Close</title> can come before the page's
+        svg.decompose()
+    title_el = soup.find("title")
+    notes: dict[str, dict] = {}
+    footer = body.find("footer")
+    if footer is not None:
+        for li in footer.find_all("li"):
+            marker = (li.get("data-full-marker") or "").strip()
+            m = re.fullmatch(r"(\d+)\.?", marker) or _NOTE_NUM.fullmatch(li.get("id") or "")
+            if not m:
+                continue
+            n = m.group(1)
+            ref = body.find("a", href=re.compile(rf"#note-?{n}$"))
+            para = ref.find_parent(attrs={"data-aid": True}) if ref else None
+            notes[f"note{n}"] = {"marker": f"{n}.", "pid": para.get("data-aid") if para else None,
+                                 "text": li.decode_contents()}
+        footer.decompose()                 # notes aren't paragraphs of the page
+    return {"meta": {"title": title_el.get_text(" ", strip=True) if title_el else ""},
+            "content": {"body": str(body), "footnotes": notes}}
+
+
 def footnotes(notes: dict | None) -> dict[str, list[dict]]:
     """The content API's footnotes ({"note1": {marker, pid, text}}) grouped by
     the paragraph they belong to: {aid: [{marker, text, links}]}."""
@@ -207,13 +250,19 @@ def manual_toc(body_html: str) -> list[dict]:
         if not m or m.group(1) in seen:
             continue
         seen.add(m.group(1))
-        title = _first(a, "p.title") or _text(a)
-        subtitle = _first(a, "p.primaryMeta, p.primary-meta, p.subtitle, p.title-number")
+        title = _first(a, _TILE_TITLE) or _text(a)
+        subtitle = _first(a, _TILE_META)
         li = a.find_parent("li")
         start = _iso_date(li.get("data-date-start")) if li else None
         end = _iso_date(li.get("data-date-end")) if li else None
         out.append({"uri": m.group(1), "title": title, "subtitle": subtitle, "start": start, "end": end})
     return out
+
+
+# A listing entry's title and its small line above it, in the old list-tile markup
+# and in the tiles used since Dec 2026 (…-body__title / …-body__meta--primary).
+_TILE_TITLE = "p.title, [class*='body__title']"
+_TILE_META = "p.primaryMeta, p.primary-meta, p.subtitle, p.title-number, [class*='meta--primary']"
 
 
 def _iso_date(value):
@@ -237,7 +286,7 @@ def lesson_week(entry: dict, manual_year: int, first_lesson: bool = False):
 
 _DATE_RANGE = re.compile(
     r"^\s*(?P<m1>[A-Z][a-z]+)\s+(?P<d1>\d{1,2})\s*[–—-]\s*"
-    r"(?:(?P<m2>[A-Z][a-z]+)\s+)?(?P<d2>\d{1,2})\s*(?::\s*(?P<rest>.*))?$"
+    r"(?:(?P<m2>[A-Z][a-z]+)\s+)?(?P<d2>\d{1,2})(?:\s*:\s*|\s+)?(?P<rest>.*)$"
 )
 
 
@@ -295,13 +344,14 @@ def toc_links(body_html: str, uri: str) -> list[dict]:
     soup = BeautifulSoup(body_html, "html.parser")
     prefix = f"/study{uri.rstrip('/')}/"
     out, seen = [], set()
-    for a in soup.select("a.list-tile, nav.manifest a[href]"):
+    # old markup: a.list-tile / nav.manifest; since Dec 2026 any link inside the book will do
+    for a in soup.select("a.list-tile, nav.manifest a[href]") or soup.select("a[href]"):
         href = a.get("href", "").split("?")[0].split("#")[0]
         if not href.startswith(prefix) or href in seen:
             continue
         seen.add(href)
-        out.append({"uri": href[len("/study"):], "title": _first(a, "p.title") or _text(a),
-                    "label": _first(a, "p.primaryMeta, p.title-number")})
+        out.append({"uri": href[len("/study"):], "title": _first(a, _TILE_TITLE) or _text(a),
+                    "label": _first(a, _TILE_META)})
     return out
 
 

@@ -198,8 +198,8 @@ docker compose exec ironrod python -m scripts.import_content byu https://speeche
 
 Importers wait a second between requests, identify themselves, skip anything
 already imported, and keep everything in your own database. They read the
-Church's content API (the same one the Gospel Library uses) and BYU's
-speech pages; if either site changes its markup, the parsers in
+Gospel Library's own web pages (the Church retired its content API in
+December 2026) and BYU's speech pages; if either site changes its markup, the parsers in
 `backend/app/importers/parse.py` are where to look.
 
 ## API

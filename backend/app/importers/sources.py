@@ -13,7 +13,6 @@ from app.importers import extras, fetch, parse
 from app.refs import RefIndex, parse_many
 
 CHURCH = "https://www.churchofjesuschrist.org"
-CONTENT_API = CHURCH + "/study/api/v3/language-pages/type/content?lang=eng&uri="
 BYU = "https://speeches.byu.edu"
 
 # Come Follow Me rotates through the standard works every four years.
@@ -26,8 +25,12 @@ def _noop(done, total, msg):
     pass
 
 
-def _church(uri: str) -> dict | None:
-    return fetch.get_json(CONTENT_API + uri)
+def _church(uri: str, listing: bool = False) -> dict | None:
+    """A Gospel Library page, read from its web page (the content API it used to
+    come from was retired in Dec 2026). Same shape as that API: {"content": {…}}.
+    listing=True for tables of contents, which may not be an <article>."""
+    html = fetch.get(f"{CHURCH}/study{uri}?lang=eng", accept="text/html")
+    return parse.church_html(html, uri, listing) if html else None
 
 
 def _collection(conn, kind, slug, title, sort_key) -> int:
@@ -72,7 +75,7 @@ def church_content(data: dict) -> dict:
 # --- General Conference -------------------------------------------------------------
 def conference(conn, year: int, month: int, report: Report = _noop) -> int:
     mm = f"{month:02d}"
-    toc = _church(f"/general-conference/{year}/{mm}")
+    toc = _church(f"/general-conference/{year}/{mm}", listing=True)
     if not toc:
         raise fetch.FetchError(f"No {calendar.month_name[month]} {year} conference found")
     uris = parse.conference_talk_uris(toc["content"]["body"], year, mm)
@@ -106,7 +109,7 @@ def cfm_manual_uri(year: int) -> str:
 
 def come_follow_me(conn, refs: RefIndex, year: int, report: Report = _noop) -> int:
     manual = cfm_manual_uri(year)
-    toc = _church(manual)
+    toc = _church(manual, listing=True)
     if not toc:
         raise fetch.FetchError(f"No Come Follow Me manual found for {year}")
     entries = [e for e in parse.manual_toc(toc["content"]["body"]) if e["uri"].startswith(manual + "/")]
@@ -287,7 +290,7 @@ MAGAZINES = {"liahona", "ensign", "friend", "for-the-strength-of-youth", "new-er
 
 def book(conn, uri: str, report: Report = _noop) -> int:
     """Import a whole book: every page its table of contents lists."""
-    toc = _church(uri)
+    toc = _church(uri, listing=True)
     if not toc:
         raise fetch.FetchError(f"Couldn't find {uri} in the Gospel Library")
     body = (toc.get("content") or {}).get("body") or ""

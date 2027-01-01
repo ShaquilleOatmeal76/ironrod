@@ -150,13 +150,12 @@ def imported(client, monkeypatch_module):
         sources.cfm_manual_uri(2026) + "/03": LESSON_HTML,
     }
 
-    def fake_json(url):
-        uri = url.split("uri=", 1)[1]
+    def fake_church(uri, listing=False):   # the page, already in the shape _church returns
         if uri not in pages:
             return None
         return {"content": {"body": pages[uri], "footnotes": TALK_NOTES if "11example" in uri else {}}}
 
-    monkeypatch_module.setattr(fetch, "get_json", fake_json)
+    monkeypatch_module.setattr(sources, "_church", fake_church)
     monkeypatch_module.setattr(fetch, "get", lambda url, **kw: BYU_HTML)
     conn = client.app.state.conn
     refs = client.app.state.refs
