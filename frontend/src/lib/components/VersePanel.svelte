@@ -4,6 +4,7 @@
 	import GraphView from './GraphView.svelte';
 	import { labelById, paint } from '#lib/highlights.svelte.js';
 	import NoteCard from './NoteCard.svelte';
+	import QuickAdd from './QuickAdd.svelte';
 	import NoteEditor from './NoteEditor.svelte';
 
 	/**
@@ -160,11 +161,14 @@
 				<p class="muted">Nothing in your library points here yet. Importing study helps (Add content → Books &amp; study helps, in the account menu) fills this in for most verses.</p>
 			{/if}
 			{#each details.cited_by as c (c.doc_id)}
-				<a class="cite" href="/doc/{c.doc_id}#p{c.para}">
-					<span class="link-top"><span class="kind mono talk">{KIND[c.kind] ?? 'PAGE'}</span><span class="ctitle">{c.title}</span></span>
-					<span class="snippet">{c.text}</span>
-					<span class="mono why">{c.author ? `${c.author} · ` : ''}{c.collection}</span>
-				</a>
+				<div class="cite-row">
+					<a class="cite" href="/doc/{c.doc_id}#p{c.para}">
+						<span class="link-top"><span class="kind mono talk">{KIND[c.kind] ?? 'PAGE'}</span><span class="ctitle">{c.title}</span></span>
+						<span class="snippet">{c.text}</span>
+						<span class="mono why">{c.author ? `${c.author} · ` : ''}{c.collection}</span>
+					</a>
+					{#if c.kind === 'conference' || c.kind === 'byu' || c.kind === 'book'}<QuickAdd docId={c.doc_id} title={c.title} />{/if}
+				</div>
 			{/each}
 		{:else if tab === 'graph'}
 			{#key reloadKey}
@@ -371,4 +375,7 @@
 	.cite:first-of-type { border-top: 0; }
 	.cite:hover .ctitle { color: var(--accent); }
 	.ctitle { font-size: 14px; color: var(--text); font-weight: 600; }
+	.cite-row { display: flex; align-items: flex-start; gap: 8px; }
+	.cite-row > .cite { flex: 1; min-width: 0; }
+	.cite-row > :global(.qa) { margin-top: 10px; }
 </style>

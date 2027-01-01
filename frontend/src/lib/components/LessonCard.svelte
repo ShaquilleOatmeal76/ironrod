@@ -1,4 +1,5 @@
 <script>
+	import QuickAdd from './QuickAdd.svelte';
 	// On a Come Follow Me lesson: everything the week covers, in order, with checkmarks.
 	import { api } from '#lib/api.js';
 	import { lesson, startLesson, setPlan, setDone, go } from '#lib/lesson.svelte.js';
@@ -72,6 +73,7 @@
 							{#if it.sub}<span class="sub">{it.sub}</span>{/if}
 							{#if it.external}<span class="sub">↗</span>{/if}
 						</button>
+						{#if it.kind !== 'chapter' && it.href?.startsWith('/doc/')}<QuickAdd docId={Number(it.href.slice(5))} title={it.title} />{:else if it.external && it.kind === 'talk'}<QuickAdd url={it.href} title={it.title} />{/if}
 					{/if}
 				</li>
 			{/each}

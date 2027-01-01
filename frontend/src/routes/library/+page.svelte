@@ -12,6 +12,7 @@
 	import { reader } from '#lib/reader.svelte.js';
 	import { isAdmin } from '#lib/session.svelte.js';
 	import { recentChapters } from '#lib/commands.svelte.js';
+	import QuickAdd from '#lib/components/QuickAdd.svelte';
 
 	$effect(() => {
 		reader.current = null;
@@ -155,6 +156,7 @@
 								{#if metaOf(d)}<span class="meta">{metaOf(d)}</span>{/if}
 							</span>
 						</a>
+						{#if coll.kind !== 'cfm'}<QuickAdd docId={d.id} title={d.title} />{/if}
 					</li>
 				{:else}
 					<li class="none mono">// nothing matches “{filter}”</li>
@@ -188,6 +190,7 @@
 									{#if metaOf(d)}<span class="meta">{metaOf(d)}</span>{/if}
 								</span>
 							</a>
+							{#if d.kind !== 'cfm'}<QuickAdd docId={d.id} title={d.title} />{/if}
 						</li>
 					{:else}
 						<li class="none mono">// nothing titled “{q}”. For words inside talks and scriptures, use search (⌘K / the magnifying glass)</li>
@@ -340,6 +343,8 @@
 	.az button:hover { background: var(--surface-hover); color: var(--accent); }
 
 	.docs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+	.docs > li:not(.letter):not(.none) { display: flex; align-items: center; gap: 8px; }
+	.docs > li > .doc { flex: 1; min-width: 0; }
 	.doc { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); text-decoration: none; }
 	.doc:hover { background: var(--surface-hover); border-color: var(--border-strong); }
 	.doc .body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
