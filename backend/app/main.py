@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from app import db
 from app.deps import current_session
 from app.refs import RefIndex
-from app.routers import accounts, docs, graph, journal, library, markup, plans, search, social, twofactor, security_log, highlights, backups as backups_router, export, lessons, access
+from app.routers import accounts, docs, graph, journal, library, markup, plans, search, social, twofactor, security_log, highlights, backups as backups_router, export, lessons, access, reading_list
 from app import backups
 import asyncio
 from app import netinfo
@@ -63,6 +63,7 @@ app.include_router(docs.router, dependencies=[Depends(current_session)])
 app.include_router(plans.router, dependencies=[Depends(current_session)])
 app.include_router(graph.router, dependencies=[Depends(current_session)])
 app.include_router(accounts.router)
+app.include_router(reading_list.router, dependencies=[Depends(current_session)])
 app.include_router(access.router)   # public POST; admin routes check for themselves
 app.include_router(twofactor.router, dependencies=[Depends(current_session)])
 app.include_router(security_log.router, dependencies=[Depends(current_session)])

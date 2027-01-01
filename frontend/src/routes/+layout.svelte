@@ -51,6 +51,7 @@
 	$effect(() => {
 		if (data.public) return;
 		registerCommands([
+			{ id: 'go-reading', title: 'Read this week (reading list)', hint: 'to read later talks speeches queue', group: 'go', keys: 'g r', run: () => goto('/reading') },
 			{ id: 'go-feed', title: 'Family feed', group: 'go', keys: 'g f', run: () => goto('/feed') },
 			{ id: 'go-journal', title: 'My journal (private)', group: 'go', keys: 'g j', run: () => goto('/journal') },
 			{ id: 'go-highlights', title: 'My highlights', hint: 'marked verses labels promises questions', group: 'go', keys: 'g m', run: () => goto('/highlights') },

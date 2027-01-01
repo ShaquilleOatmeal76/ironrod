@@ -9,6 +9,7 @@
 	import { palette, registerCommands, pushRecent } from '#lib/commands.svelte.js';
 	import ParaPanel from '#lib/components/ParaPanel.svelte';
 	import LessonCard from '#lib/components/LessonCard.svelte';
+	import ReadLater from '#lib/components/ReadLater.svelte';
 	import { openPeek, linkTarget, segments } from '#lib/peek.svelte.js';
 	import { setPlace } from '#lib/trail.svelte.js';
 	import SidePanel from '#lib/components/SidePanel.svelte';
@@ -181,6 +182,7 @@
 			<div class="actions mono">
 				<a href={splitHref}>split view <span class="key">s</span></a>
 				<a href={doc.source_url} target="_blank" rel="noopener noreferrer">original ↗</a>
+				{#key doc.id}<ReadLater docId={doc.id} />{/key}
 			</div>
 			{#if doc.kind === 'cfm'}<LessonCard docId={doc.id} />{/if}
 			<p class="hint mono">tap a reference to read it here · select a paragraph · 1–9 highlight · n note</p>
@@ -226,6 +228,8 @@
 				{/each}
 			</div>
 
+			{#key doc.id}<ReadLater docId={doc.id} variant="foot" />{/key}
+
 			<div class="foot">
 				{#if doc.prev_id}<a class="footlink" href="/doc/{doc.prev_id}"><span class="mono faint">← prev</span>previous</a>{:else}<span></span>{/if}
 				{#if doc.next_id}<a class="footlink right" href="/doc/{doc.next_id}"><span class="mono faint">next →</span>next</a>{/if}
@@ -256,7 +260,7 @@
 	.readings { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; }
 	.readings .k { font-size: 11px; letter-spacing: 0.12em; color: var(--text-faint); margin-right: 4px; }
 	.chip { font-size: 12px; color: var(--hl-doctrine); border: 1px solid #2b3b66; border-radius: 4px; padding: 4px 8px; text-decoration: none; }
-	.actions { display: flex; gap: 16px; margin-top: 16px; font-size: 12px; }
+	.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 16px; font-size: 12px; }
 	.actions a { text-decoration: none; }
 	.key { color: var(--text-faint); border: 1px solid var(--border-strong); border-radius: 3px; padding: 0 4px; }
 	.hint { color: var(--text-faint); font-size: 12px; margin: 20px 0 16px; padding-top: 16px; border-top: 1px solid var(--border); }

@@ -36,6 +36,12 @@ async function request(f, path, { method = 'GET', body = undefined } = {}) {
 }
 
 const get = (f, path) => request(f, path);
+
+/** Today's date on this device, YYYY-MM-DD. */
+export function localToday() {
+	const d = new Date();
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 const qs = (params) => new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== '')).toString();
 
 export const api = {
@@ -189,6 +195,12 @@ export const api = {
 	libraryStatus: () => get(fetch, '/library/status'),
 	libraryFind: (q) => get(fetch, `/library/find?${qs({ q })}`),
 	passage: (start, end = null) => get(fetch, `/passage?start=${start}${end && end !== start ? `&end=${end}` : ''}`),
+	// Read this week (the app sends the person's own date, so weeks follow their time zone)
+	readingList: () => get(fetch, `/reading-list?${qs({ today: localToday() })}`),
+	readingForDoc: (docId) => get(fetch, `/reading-list/doc/${docId}?${qs({ today: localToday() })}`),
+	addReading: (item) => request(fetch, '/reading-list', { method: 'POST', body: { ...item, today: localToday() } }),
+	updateReading: (id, patch) => request(fetch, `/reading-list/${id}`, { method: 'PATCH', body: { ...patch, today: localToday() } }),
+	removeReading: (id) => request(fetch, `/reading-list/${id}`, { method: 'DELETE' }),
 	lessonPlan: (docId) => get(fetch, `/lessons/${docId}`),
 	lessonDone: (docId, item, done = true) => request(fetch, `/lessons/${docId}/done`, { method: 'PUT', body: { item, done } }),
 

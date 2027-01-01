@@ -18,6 +18,7 @@
 	const MORE = [
 		{ href: '/notes', label: 'Notes', icon: 'M6 3h9l4 4v14H6z M9 12h7M9 16h5' },
 		{ href: '/highlights', label: 'Highlights', icon: 'M4 20h6 M14.5 4.5l5 5L10 19H5v-5z' },
+		{ href: '/reading', label: 'Read this week', icon: 'M9 11l3 3 8-8 M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9' },
 		{ href: '/library', label: 'Library', icon: 'M4 5h5v14H4z M10 5h4v14h-4z M15.5 5.5l3.8-1 3 13.5-3.8 1z', also: ['/doc'] },
 		{ href: '/split', label: 'Split view', icon: 'M4 5h16v14H4z M12 5v14' },
 		{ href: '/graph', label: 'Graph', icon: 'M6 7a2 2 0 1 0 0-.1z M18 6a2 2 0 1 0 0-.1z M12 18a2 2 0 1 0 0-.1z M7.5 8l3.5 8.5 M16.5 7.5l-3.5 9 M8 6.5h8' },

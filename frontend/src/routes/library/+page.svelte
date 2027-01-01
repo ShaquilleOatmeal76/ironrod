@@ -32,6 +32,8 @@
 	let week = $state(/** @type {any} */ (null));
 	let plan = $state(/** @type {any} */ (null));
 	let loaded = $state(false);
+	let toRead = $state(/** @type {any} */ (null));
+	api.readingList().then((l) => (toRead = l), () => {});
 	Promise.all([api.library(), api.cfmWeek().catch(() => null)]).then(async ([l, w]) => {
 		lib = l;
 		week = w;
@@ -218,6 +220,18 @@
 				</a>
 			{/if}
 
+			{#if toRead && !shelf}
+				<a class="toread" href="/reading">
+					<span class="mono k">READ THIS WEEK{#if toRead.this_week.length + toRead.done.length}{` · ${toRead.done.length} OF ${toRead.this_week.length + toRead.done.length} READ`}{/if}</span>
+					{#if toRead.this_week.length}
+						<span class="list">{#each toRead.this_week.slice(0, 3) as i (i.id)}<span class="row">○ {i.title}</span>{/each}{#if toRead.this_week.length > 3}<span class="row dim mono">+ {toRead.this_week.length - 3} more</span>{/if}</span>
+					{:else}
+						<span class="row dim">{toRead.done.length ? 'All read. Nice.' : 'Save talks and speeches to get to this week →'}</span>
+					{/if}
+					{#if toRead.later.length}<span class="mono later">{toRead.later.length} in Later</span>{/if}
+				</a>
+			{/if}
+
 			{#if recent.length && !shelf}
 				<section>
 					<h2 class="mono">PICK UP WHERE YOU LEFT OFF</h2>
@@ -292,6 +306,13 @@
 	.progress .bar span { display: block; height: 100%; background: var(--accent); }
 	.pn { font-size: 11px; color: var(--accent); white-space: nowrap; }
 
+	.toread { display: flex; flex-direction: column; gap: 8px; padding: 14px 18px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--surface); text-decoration: none; }
+	.toread:hover { border-color: var(--accent-line); }
+	.toread .k { font-size: 11px; letter-spacing: 0.1em; color: var(--accent); }
+	.toread .list { display: flex; flex-direction: column; gap: 3px; }
+	.toread .row { color: var(--text-soft); font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.toread .dim { color: var(--text-faint); font-size: 13px; }
+	.toread .later { font-size: 11px; color: var(--text-faint); }
 	.row-scroll { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
 	.mini { flex: 0 0 auto; max-width: 240px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); text-decoration: none; }
 	.mini .k { display: block; font-size: 10px; letter-spacing: 0.1em; color: var(--text-faint); margin-bottom: 3px; }

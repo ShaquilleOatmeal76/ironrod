@@ -210,6 +210,68 @@ def byu_speeches(conn, urls: list[str], report: Report = _noop) -> int:
     return added
 
 
+# --- one page, from a pasted link (the reading list) -----------------------------------
+def _doc_id(conn, source_uri: str) -> int | None:
+    row = conn.execute("SELECT id FROM docs WHERE source_uri = ?", (source_uri,)).fetchone()
+    return row[0] if row else None
+
+
+def single(conn, url: str) -> int:
+    """Import one talk, speech or page from its link (or find it if it's already here).
+    Returns the doc id. Raises FetchError with a message for the person."""
+    url = (url or "").strip()
+    if "speeches.byu.edu" in url:
+        clean = url.split("?")[0].split("#")[0]
+        clean = clean if clean.endswith("/") else clean + "/"
+        if not _BYU_PATH.match(clean):
+            raise fetch.FetchError("That BYU link isn't a speech. Open the speech and copy its link.")
+        if (found := _doc_id(conn, clean)) is None:
+            byu_speeches(conn, [clean])
+            found = _doc_id(conn, clean)
+        if found is None:
+            raise fetch.FetchError("Couldn't read that speech (it may have no transcript).")
+        return found
+    m = re.match(r"^(?:https?://(?:www\.)?churchofjesuschrist\.org)?/study(/[a-z0-9][\w\-/]*)", url)
+    if not m:
+        raise fetch.FetchError("Paste a Gospel Library link (churchofjesuschrist.org/study/…) or a BYU speech link.")
+    uri = m.group(1).rstrip("/")
+    if uri.startswith("/scriptures/") and not re.match(r"^/scriptures/(gs|bd|tg)/", uri):
+        raise fetch.FetchError("Scripture chapters are already in Iron Rod. Add the chapter from its page.")
+    if (found := _doc_id(conn, uri)) is not None:
+        return found
+    data = _church(uri)
+    if not data:
+        raise fetch.FetchError("Couldn't find that page in the Gospel Library. Check the link.")
+    kind = kind_for(uri)
+    body = (data.get("content") or {}).get("body") or ""
+    if kind == "help":
+        page = parse.study_help_page(body)
+    elif kind == "hymns":
+        page = parse.hymn_page(body)
+    else:
+        page = church_content(data)
+    if not page["blocks"]:
+        raise fetch.FetchError("That page has no text to read (it may be a table of contents).")
+    page["title"] = page.get("title") or (data.get("meta") or {}).get("title") or "Untitled"
+    conf = re.match(r"^/general-conference/(\d{4})/(\d{2})/", uri)
+    if conf:
+        year, mm = conf.groups()
+        label = f"{calendar.month_name[int(mm)]} {year}"
+        cid = _collection(conn, "conference", f"conference/{year}/{mm}", f"{label} General Conference", f"{year}-{mm}")
+        page["date_label"], page["published"] = label, f"{year}-{mm}-01"
+    elif kind == "hymns":
+        # into the hymnbook's own collection if it was imported, without renaming it
+        slug = "/".join(uri.strip("/").split("/")[:2])
+        row = conn.execute("SELECT id FROM collections WHERE slug = ?", (slug,)).fetchone()
+        cid = row[0] if row else _collection(conn, "hymns", slug, "Hymns", "hymns")
+        if page.get("number"):
+            page["date_label"] = f"No. {page['number']}"
+    else:
+        cid = _collection(conn, kind, "saved", "Saved from links", "zz saved")
+    position = conn.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM docs WHERE collection_id = ?", (cid,)).fetchone()[0]
+    return save_doc(conn, cid, uri, f"{CHURCH}/study{uri}?lang=eng", page, position)
+
+
 # --- links & footnotes for pages imported before they were kept -----------------------
 def _fill_reading(conn, doc_id: int, page: dict):
     """Lessons whose reading is whole books ("Micah; Nahum") got no chapters

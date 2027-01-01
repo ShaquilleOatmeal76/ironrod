@@ -9,6 +9,7 @@
 	import VersePanel from '#lib/components/VersePanel.svelte';
 	import SidePanel from '#lib/components/SidePanel.svelte';
 	import ReadingSettings from '#lib/components/ReadingSettings.svelte';
+	import ReadLater from '#lib/components/ReadLater.svelte';
 	import { reading } from '#lib/prefs.svelte.js';
 	import { palette, registerCommands, pushRecent } from '#lib/commands.svelte.js';
 	import { setPlace } from '#lib/trail.svelte.js';
@@ -46,6 +47,8 @@
 	const selected = $derived(range ? ch.verses[range.from - 1] : null);
 	const selectedEnd = $derived(range ? ch.verses[range.to - 1] : null);
 	const multi = $derived(!!range && range.to > range.from);
+	let rlTick = $state(0);
+	const chHref = $derived(`/read/${ch.volume}/${ch.book}/${ch.chapter}`);
 
 	// Tap a verse that has notes → its notes show right under it (tap one to open
 	// the full panel with comments, reactions and editing).
@@ -121,6 +124,13 @@
 			status = await api.markRead(ch.volume, ch.book, ch.chapter, next);
 			flash(next ? 'marked read ✓' : 'unmarked');
 			refreshProgress();
+			// on your read-this-week list? check it off there too
+			const l = await api.readingList();
+			const item = [...l.this_week, ...l.later, ...l.done].find((i) => i.href === chHref);
+			if (item && item.done !== next) {
+				await api.updateReading(item.id, { done: next });
+				rlTick++;
+			}
 		} catch {
 			flash('couldn\u2019t save');
 		}
@@ -351,6 +361,7 @@
 				</div>
 				<button class="nav" aria-label={ch.next ? `Next: ${ch.next.book_title} ${ch.next.chapter}` : 'No next chapter'} disabled={!ch.next} onclick={() => go(ch.next)}>›</button>
 			</div>
+			<div class="rl-row">{#key `${chHref}#${rlTick}`}<ReadLater href={chHref} />{/key}</div>
 			<div class="aa-wrap">
 				<button class="aa" aria-label="Reading settings: text size and spacing" aria-expanded={aaOpen} onclick={() => (aaOpen = !aaOpen)}>Aa</button>
 				{#if aaOpen}
@@ -453,6 +464,7 @@
 	.read-col { flex: 1; min-width: 0; overflow-y: auto; }
 
 	.reader { max-width: var(--read-width, 720px); margin: 0 auto; padding: 36px 28px 80px; }
+	.rl-row { display: flex; justify-content: center; margin-top: 10px; }
 	.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 	.titles { text-align: center; }
 	.kicker { font-size: 12px; letter-spacing: 0.16em; color: var(--accent); }
